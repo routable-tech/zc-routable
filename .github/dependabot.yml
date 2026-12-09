@@ -1,0 +1,22 @@
+# Pull requests for new versions, which CI checks like any other. Minor and patch updates come grouped, one pull request
+# per ecosystem; a major update comes on its own, so one that breaks something can't hold the others back. A new PHP SDK
+# version always gets a pull request of its own.
+version: 2
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        dependency-type: development
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]

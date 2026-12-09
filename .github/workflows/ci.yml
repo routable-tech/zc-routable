@@ -1,0 +1,135 @@
+# The plugin's checks, side by side, on every push to master and every pull request (and for each release, called by
+# release.yml on the commit being released): the PHP tests on every supported PHP, PHPStan, coding standards,
+# composer.json and the audit, the JS tests, and the zip: built once, checked, then put into a real Zen Cart release's
+# zc_plugins/, the oldest 2.2 on GitHub and the latest, and linted there (tools/zc-check.sh; no store is installed).
+# The zip CI checked is the one a release publishes.
+
+name: CI
+
+on:
+  push:
+    branches: [master] # other branches are checked by their pull request, once
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces its older run. Called by a release, the group is the release's own.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    name: tests (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.2", "8.3", "8.4", "8.5"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, json, zip, pdo_sqlite
+          coverage: none
+      - uses: ramsey/composer-install@v4 # runs Strauss, which writes vendor-prefixed/
+      - run: composer test
+
+  phpstan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          coverage: none
+      - uses: ramsey/composer-install@v4
+      - run: composer stan
+
+  code-style:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          coverage: none
+      - uses: ramsey/composer-install@v4
+      - run: composer cs
+
+  composer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          coverage: none
+      - run: composer validate --strict --no-check-version
+      - uses: ramsey/composer-install@v4
+      - run: composer audit --locked
+
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node --test tests/js/*.test.js
+
+  # The zip as merchants get it, built on the lowest PHP the plugin supports.
+  zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: zip
+          coverage: none
+      - uses: ramsey/composer-install@v4
+      - run: sh tools/build-zip.sh
+      - run: php tools/zip-check.php dist/Routable-v*.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zc-routable-zip
+          path: dist/Routable-v*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  zencart:
+    name: zencart (Zen Cart ${{ matrix.zc }}, PHP ${{ matrix.php }})
+    needs: zip
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Zen Cart 2.2 tagged on GitHub (2.2.0 has no tag there) on the lowest PHP, and the latest.
+          - { zc: v2.2.1, php: "8.2" }
+          - { zc: latest, php: "8.5" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - uses: actions/download-artifact@v8
+        with:
+          name: zc-routable-zip
+          path: dist
+      - run: sh tools/zc-check.sh dist/Routable-v*.zip "$ZC"
+        env:
+          ZC: ${{ matrix.zc }}
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,97 @@
+# Releases the plugin, by hand only: Actions → Release → Run workflow, on master, with the version (X.Y.Z). Before that,
+# merge a commit that sets manifest.php's pluginVersion to vX.Y.Z (it also names the zip's folder, Routable/vX.Y.Z/)
+# and adds its "## vX.Y.Z" section to CHANGELOG.md.
+#
+# Nothing is tagged until everything passes: the release check (a new version above the last, the same in the
+# manifest, with its own changelog section), then all of CI on that exact commit, which builds the zip and checks it in
+# a real Zen Cart release. Only then does it tag vX.Y.Z on that commit and publish the GitHub release with the
+# changelog section as its notes and the zip CI checked attached twice: as Routable-vX.Y.Z.zip, and as zc-routable.zip
+# (named after the repo), so the docs' GitHub latest-release link always downloads the newest.
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, X.Y.Z (no v)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Only from master
+        if: github.ref != 'refs/heads/master'
+        run: |
+          echo "::error::Releases run from master, not ${GITHUB_REF}"
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # every tag, to compare the version with the released ones
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          coverage: none
+      - run: git tag --list > "$RUNNER_TEMP/tags.txt"
+      - run: php tools/release-check.php "$VERSION" "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP/tags.txt"
+        env:
+          VERSION: ${{ inputs.version }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+          retention-days: 7
+
+  ci:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [check, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # the tag and the GitHub release
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: zc-routable-zip
+          path: ${{ runner.temp }}
+
+      - name: The zip is this version
+        run: |
+          zip_file="$RUNNER_TEMP/Routable-v$VERSION.zip"
+          if [ ! -f "$zip_file" ]; then
+            echo "::error::CI's zip isn't Routable-v${VERSION}.zip: $(ls "$RUNNER_TEMP"/*.zip)"
+            exit 1
+          fi
+          got="$(unzip -p "$zip_file" "Routable/v$VERSION/manifest.php" | sed -n "s/.*'pluginVersion' => '\([^']*\)'.*/\1/p")"
+          if [ "$got" != "v$VERSION" ]; then
+            echo "::error::The zip's Routable/v${VERSION}/manifest.php says ${got:-nothing}, not v${VERSION}"
+            exit 1
+          fi
+
+      # The tag goes on the commit everything above checked, even if master has moved on since.
+      - name: Tag and publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/Routable-v$VERSION.zip" "$RUNNER_TEMP/${GITHUB_REPOSITORY#*/}.zip"
+          gh release create "v$VERSION" "$RUNNER_TEMP/Routable-v$VERSION.zip" "$RUNNER_TEMP/${GITHUB_REPOSITORY#*/}.zip" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

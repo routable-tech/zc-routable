@@ -1,0 +1,79 @@
+{
+    "name": "routable/zc-routable",
+    "description": "Routable payments for Zen Cart. Composer installs the PHP SDK, and Strauss copies it into the plugin's vendor-prefixed/ under the Routable\\ZenCart\\Vendor\\ namespace, which is the only copy the plugin ships and loads.",
+    "type": "project",
+    "homepage": "https://docs.routable.tech",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=8.2",
+        "routable/routable-php": "^0.2.2"
+    },
+    "require-dev": {
+        "brianhenryie/strauss": "^0.32.0",
+        "phpstan/phpstan": "^2.0",
+        "phpunit/phpunit": "^11.5",
+        "squizlabs/php_codesniffer": "^3.13"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Routable\\ZenCart\\": "plugin/catalog/includes/modules/payment/routable/src/",
+            "Routable\\ZenCart\\Tests\\": "tests/php/",
+            "Routable\\ZenCart\\Tools\\": "tools/",
+            "Routable\\ZenCart\\Vendor\\Routable\\": "plugin/catalog/includes/modules/payment/routable/vendor-prefixed/routable/routable-php/src/"
+        }
+    },
+    "config": {
+        "platform": {
+            "php": "8.2.0"
+        },
+        "sort-packages": true
+    },
+    "extra": {
+        "strauss": {
+            "target_directory": "plugin/catalog/includes/modules/payment/routable/vendor-prefixed",
+            "namespace_prefix": "Routable\\ZenCart\\Vendor\\",
+            "classmap_prefix": "Routable_ZenCart_Vendor_",
+            "constant_prefix": "ROUTABLE_ZENCART_VENDOR_",
+            "packages": [
+                "routable/routable-php"
+            ],
+            "update_call_sites": false,
+            "delete_vendor_packages": true,
+            "include_modified_date": false,
+            "include_author": false
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "scripts": {
+        "prefix-sdk": "strauss",
+        "post-install-cmd": [
+            "@prefix-sdk"
+        ],
+        "post-update-cmd": [
+            "@prefix-sdk"
+        ],
+        "test": "phpunit",
+        "stan": "phpstan analyse --no-progress --memory-limit=1G",
+        "cs": "phpcs",
+        "cs:fix": "phpcbf",
+        "js": "node --test tests/js/*.test.js",
+        "zip": "tools/build-zip.sh",
+        "check": [
+            "@cs",
+            "@stan",
+            "@test",
+            "@js"
+        ]
+    },
+    "scripts-descriptions": {
+        "prefix-sdk": "Copy the PHP SDK into the plugin's vendor-prefixed/ under Routable\\ZenCart\\Vendor\\ (runs after every install and update).",
+        "test": "Run the PHPUnit suite (Zen Cart's database on SQLite, its functions stubbed).",
+        "stan": "Run PHPStan at level 8.",
+        "cs": "Check PSR-12 without changing files.",
+        "cs:fix": "Fix what phpcbf can fix.",
+        "check": "Coding standards, static analysis, PHP and JS tests, in that order.",
+        "js": "Run the browser scripts' tests (node --test).",
+        "zip": "Build dist/Routable-<version>.zip for zc_plugins/."
+    }
+}

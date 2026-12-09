@@ -1,0 +1,8 @@
+/vendor/
+/plugin/catalog/includes/modules/payment/routable/vendor-prefixed/
+/node_modules/
+/dist/
+/.phpunit.cache/
+/coverage/
+*.zip
+.DS_Store

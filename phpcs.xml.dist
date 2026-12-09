@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<ruleset name="Routable for Zen Cart">
+    <description>PSR-12, as Zen Cart's own code.</description>
+    <file>plugin</file>
+    <file>tests/php</file>
+    <file>tools</file>
+    <exclude-pattern>*/vendor-prefixed/*</exclude-pattern>
+    <exclude-pattern>*/assets/*</exclude-pattern>
+    <arg name="extensions" value="php"/>
+    <arg name="colors"/>
+    <arg value="sp"/>
+    <!-- Long lines are reported, not failed. -->
+    <config name="ignore_warnings_on_exit" value="1"/>
+    <rule ref="PSR12">
+        <!-- Zen Cart's module, observer and installer classes are global and named by its conventions. -->
+        <exclude name="PSR1.Classes.ClassDeclaration.MissingNamespace"/>
+        <exclude name="Squiz.Classes.ValidClassName.NotCamelCaps"/>
+        <exclude name="PSR1.Methods.CamelCapsMethodName.NotCamelCaps"/>
+        <exclude name="PSR1.Files.SideEffects.FoundWithSymbols"/>
+        <!-- Zen Cart calls a payment module's _doRefund() and reads its _check. -->
+        <exclude name="PSR2.Methods.MethodDeclaration.Underscore"/>
+        <exclude name="PSR2.Classes.PropertyDeclaration.Underscore"/>
+    </rule>
+    <rule ref="Generic.Files.LineLength">
+        <properties>
+            <property name="lineLimit" value="170"/>
+            <property name="absoluteLineLimit" value="0"/>
+        </properties>
+    </rule>
+</ruleset>

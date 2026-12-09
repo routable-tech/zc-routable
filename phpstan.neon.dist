@@ -1,0 +1,11 @@
+parameters:
+    level: 8
+    paths:
+        - plugin/catalog/includes/modules/payment/routable/src
+        - tests/php/Fakes
+        - tests/php/TestCase.php
+        - tools
+    treatPhpDocTypesAsCertain: false
+    scanFiles:
+        - tests/php/Stubs/zencart.php
+        - tests/phpstan/zencart.php
