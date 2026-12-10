@@ -188,6 +188,36 @@ final class OrderPageTest extends TestCase
         $this->assertEquals(PageResult::redirect($this->urls->returnUrl($order)), $this->page()->pay($order, $this->key));
     }
 
+    public function testAPaymentLeftAtPayPalOrTheBankCanBeGoneOnWith(): void
+    {
+        $order = $this->keyed('requires_action');
+
+        $this->assertEquals(PageResult::show(), $this->page()->pay($order, $this->key));
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function vouchers(): iterable
+    {
+        yield 'still to pay: the page that shows it' => ['+3 days', true];
+        yield 'run out: pay another way' => ['-1 day', false];
+    }
+
+    #[DataProvider('vouchers')]
+    public function testAVoucherToPayIsShownRatherThanPaidNextTo(string $expires, bool $shown): void
+    {
+        $voucher = (string) json_encode([
+            'method' => 'multibanco', 'entity' => '12345', 'reference' => '123456789', 'amount' => 1999, 'currency' => 'EUR',
+            'expires_at' => gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($expires)), 'url' => 'https://go.example.com/go/abc',
+        ]);
+        $order = $this->keyed('requires_action', [OrderMeta::VOUCHER => $voucher]);
+        $this->assertNotNull(\Routable\ZenCart\Payments\Voucher::ofOrder($order), 'a voucher');
+
+        $want = $shown ? PageResult::redirect($this->urls->returnUrl($order)) : PageResult::show();
+        $this->assertEquals($want, $this->page()->pay($order, $this->key));
+    }
+
     public function testAnOrderPartlyPaidInCryptoIsNeverPaidAgainInFull(): void
     {
         $order = $this->keyed('partially_paid');

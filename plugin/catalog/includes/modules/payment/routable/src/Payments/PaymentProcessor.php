@@ -31,8 +31,9 @@ use Routable\ZenCart\Vendor\Routable\RoutableClient;
 
 /**
  * Pays an order Zen Cart has just created ("Awaiting payment"), under {@see OrderLock}:
- * 1. Refuses an order placed with another module, one that's paid, or one whose current payment is approved or still
- *    in progress (`processing`, `requires_action`, `requires_capture`), refreshed from the API first.
+ * 1. Refuses an order placed with another module, one that's paid, or one whose current payment is approved, refreshed from the API first.
+ *    One still in progress (the shopper pressed Back from PayPal, or from their bank) is gone back to, never paid next to
+ *    ({@see self::resume()}).
  * 2. Payment page: `POST /v1/payments` with amount, currency, `return_url` ({@see Urls::returnUrl()}), `cancel_url`
  *    ({@see Urls::payUrl()}), `locale`, routing profile and checkout brand when set, items when on and exact
  *    ({@see Items}), billing address, description, metadata (`zc_order_id`, `zc_site`); key
@@ -147,7 +148,10 @@ final class PaymentProcessor
                 if (null !== $replayed) {
                     return $replayed;
                 }
-                $this->guard($order);
+                $resumed = $this->guard($order);
+                if (null !== $resumed) {
+                    return $resumed;
+                }
                 $client = $this->client($order);
 
                 return $inline ? $this->inline($client, $order, $cardToken) : $this->redirect($client, $order, $method);
@@ -379,21 +383,68 @@ final class PaymentProcessor
     }
 
     /**
-     * Refuses an order that's paid or has a payment in progress.
+     * Refuses an order that's paid, and takes the shopper back to a payment still in progress.
      *
+     * @return string|null Where to finish it; null when a payment can be made.
      * @throws PaymentException Refused.
      */
-    private function guard(Order $order): void
+    private function guard(Order $order): ?string
     {
-        if (Outcome::Approved === $this->status->refresh($order)) {
+        $failed = Outcome::Failed === $this->status->savedOutcome($order) && StatusSync::isFailed($order);
+        $payment = $failed || StatusSync::isPaid($order) ? null : $this->status->refreshPayment($order);
+        if (StatusSync::isPaid($order) || (null !== $payment && Outcome::Approved === StatusSync::outcomeOn($order, $payment))) {
             throw new PaymentException(Text::get('MODULE_PAYMENT_ROUTABLE_TEXT_ALREADY_PAID', 'This order is paid already.'));
         }
-        if (in_array($order->meta(OrderMeta::PAYMENT_STATUS), self::IN_PROGRESS, true)) {
+        if (!in_array($order->meta(OrderMeta::PAYMENT_STATUS), self::IN_PROGRESS, true)) {
+            return null;
+        }
+        $url = null === $payment ? '' : $this->resume($order, $payment);
+        if ('' === $url) {
             throw new PaymentException(Text::get(
                 'MODULE_PAYMENT_ROUTABLE_TEXT_IN_PROGRESS',
                 'A payment for this order is still in progress. Please wait a moment and try again.'
             ));
         }
+        $this->logger->info('Shopper sent back to the payment still open.', self::context($order, $payment));
+
+        return $url;
+    }
+
+    /**
+     * Where the shopper goes on with the order's payment still in progress: a payment page one's page, which carries on
+     * with the method they started or lets them pick another; a card fields one's bank, waiting on 3-D Secure; the
+     * confirming page for one being decided. Whatever they picked this time, it's the same payment, so nothing is ever
+     * paid twice.
+     *
+     * @return string '' for nowhere: made for another total, or no link to it.
+     */
+    private function resume(Order $order, Payment $payment): string
+    {
+        if (self::fingerprintOf($order) !== $order->meta(OrderMeta::PAYMENT_FINGERPRINT)) {
+            return '';
+        }
+        $url = 'redirect' === $order->meta(OrderMeta::INTEGRATION) ? self::checkoutUrl($order, $payment) : (string) $payment->nextAction?->url;
+        if (str_starts_with($url, 'https://')) {
+            return $url;
+        }
+
+        return in_array($payment->status, [PaymentStatus::Processing, PaymentStatus::RequiresCapture], true) ? $this->urls->returnUrl($order) : '';
+    }
+
+    /**
+     * The link to a payment's page, '' when it isn't kept, or won't open any more: a link with a secret in it (Pro) works
+     * until the page's own expiry.
+     */
+    private static function checkoutUrl(Order $order, Payment $payment): string
+    {
+        $saved = explode(' ', $order->meta(OrderMeta::CHECKOUT_URL), 2);
+        $url = $saved[1] ?? '';
+        if ($payment->id !== $saved[0]) {
+            return '';
+        }
+        $expires = $payment->checkout?->expiresAt;
+
+        return null !== $expires && str_contains($url, '#') && $expires->getTimestamp() <= time() ? '' : $url;
     }
 
     /**
@@ -487,6 +538,9 @@ final class PaymentProcessor
         $this->noteCreated($order, $payment, $current);
 
         $url = $payment->checkout?->url;
+        if (is_string($url) && '' !== $url) {
+            $order->setMeta(OrderMeta::CHECKOUT_URL, $payment->id . ' ' . $url);
+        }
         if (PaymentStatus::RequiresPaymentMethod === $payment->status && is_string($url) && str_starts_with($url, 'https://')) {
             $order->setMeta(OrderMeta::PAYMENT_STATUS, $payment->status->value);
             $order->setMeta(OrderMeta::LIVEMODE, $payment->livemode ? 'yes' : 'no');
@@ -762,6 +816,7 @@ final class PaymentProcessor
         $order->setMeta(OrderMeta::PAYMENT_ID, $payment->id);
         $order->setMeta(OrderMeta::IDEMPOTENCY_KEY, $key);
         $order->setMeta(OrderMeta::INTEGRATION, $integration);
+        $order->deleteMeta(OrderMeta::CHECKOUT_URL); // The payment before's.
     }
 
     /**

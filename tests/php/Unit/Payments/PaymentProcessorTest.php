@@ -696,6 +696,427 @@ final class PaymentProcessorTest extends TestCase
         $this->assertSame(0, $this->locksHeld());
     }
 
+    // Back from a payment left open: the shopper goes on with it, rather than being stopped.
+
+    private const ACS_URL = 'https://acs.example/3ds?x=1';
+    private const SECOND_URL = 'https://pay.example.com/p/pay_2#cs_other';
+
+    /**
+     * An order whose payment page payment was started through the processor, the shopper then going to its page.
+     */
+    private function started(string $method = ''): Order
+    {
+        $this->api->now('POST /payments', self::hosted(), 201);
+        $order = $this->order();
+        $this->processor()->process($order, '', $method);
+        $this->assertCount(1, $this->creates());
+
+        return $this->fresh($order);
+    }
+
+    /**
+     * A payment waiting on its shopper, on a method's page.
+     *
+     * @param array<string, mixed> $override
+     * @return array<string, mixed>
+     */
+    private static function waiting(array $override = []): array
+    {
+        return FakeApi::payment($override + [
+            'status' => 'requires_action',
+            'next_action' => ['type' => 'payment_method', 'expires_at' => '2026-12-09T10:00:00Z'],
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function hostedSecond(): array
+    {
+        return self::hosted(['id' => 'pay_2', 'checkout' => ['url' => self::SECOND_URL, 'return_url' => self::RETURN_URL, 'expires_at' => '2026-12-08T11:05:00Z']]);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, array<string, mixed>}>
+     */
+    public static function leftOpen(): iterable
+    {
+        $methods = ['', 'card', 'paypal', 'klarna', 'ideal', 'bancontact', 'p24', 'trustly', 'afterpay', 'affirm', 'amazon_pay', 'cashapp', 'kakao_pay'];
+        foreach ($methods as $method) {
+            $action = ['type' => 'card' === $method ? 'three_d_secure' : 'payment_method', 'expires_at' => '2026-12-09T10:00:00Z'];
+            $name = '' === $method ? 'any' : $method;
+            yield $name . ', on its page' => [$method, 'requires_action', ['next_action' => $action]];
+            yield $name . ', being decided' => [$method, 'processing', []];
+        }
+        yield 'multibanco, its voucher unpaid' => ['multibanco', 'requires_action', ['next_action' => ['type' => 'voucher', 'expires_at' => '2026-12-15T10:00:00Z']]];
+        yield 'crypto, nothing sent' => ['crypto', 'requires_action', ['next_action' => ['type' => 'crypto', 'expires_at' => '2026-12-08T10:20:00Z']]];
+        yield 'crypto, confirming' => ['crypto', 'processing', []];
+        yield 'crypto, part paid' => ['crypto', 'partially_paid', []];
+        yield 'approved, not captured yet' => ['card', 'requires_capture', []];
+    }
+
+    /**
+     * @param array<string, mixed> $payment The rest of it.
+     */
+    #[DataProvider('leftOpen')]
+    public function testAShopperBackFromAnOpenPaymentGoesToItsPageAgain(string $method, string $status, array $payment): void
+    {
+        $order = $this->started($method);
+        $this->api->now('GET /payments/pay_1', FakeApi::payment(['status' => $status] + $payment));
+
+        $this->assertSame(self::CHECKOUT_URL, $this->processor()->process($order, '', $method));
+
+        $this->assertCount(1, $this->creates(), 'no second payment');
+        $this->assertSame([], $this->api->to('POST /payments/pay_1/cancel'), 'and the first is left alone');
+        $saved = $this->fresh($order);
+        $this->assertSame('pay_1', $saved->meta(OrderMeta::PAYMENT_ID));
+        $this->assertSame($status, $saved->meta(OrderMeta::PAYMENT_STATUS));
+        $this->assertSame('1', $saved->meta(OrderMeta::ATTEMPT));
+        $this->assertFalse(StatusSync::isPaid($saved));
+        $this->assertSame(0, $this->locksHeld());
+        $this->assertLogLeavesOut(['cs_secret']);
+    }
+
+    public function testBackAgainAndAgainIsAlwaysTheSamePage(): void
+    {
+        $order = $this->started('paypal');
+        $this->api->now('GET /payments/pay_1', self::waiting());
+        for ($i = 0; $i < 5; ++$i) {
+            $this->assertSame(self::CHECKOUT_URL, $this->processor()->process($this->fresh($order), '', 'paypal'));
+        }
+
+        $this->assertCount(1, $this->creates());
+    }
+
+    public function testPickingAnotherMethodGoesToTheOpenPaymentsPageToChangeThere(): void
+    {
+        $order = $this->started('paypal');
+        $this->api->now('GET /payments/pay_1', self::waiting());
+        foreach (['klarna', 'card', ''] as $method) {
+            $this->assertSame(self::CHECKOUT_URL, $this->processor()->process($this->fresh($order), '', $method), $method);
+        }
+
+        $this->assertCount(1, $this->creates());
+        $this->assertSame('paypal', $this->fresh($order)->meta(OrderMeta::METHOD), 'what the payment was made for stays');
+    }
+
+    public function testChangedSettingsStillGoToTheOpenPaymentsPage(): void
+    {
+        $order = $this->started('paypal');
+        $this->api->now('GET /payments/pay_1', self::waiting());
+
+        $changed = ['MODULE_PAYMENT_ROUTABLE_CHECKOUT_LANGUAGE' => 'fr', 'ROUTABLE_CHECKOUT_BRAND' => 'cb_new'];
+        $this->assertSame(self::CHECKOUT_URL, $this->processor($changed)->process($order, '', 'paypal'));
+        $this->assertCount(1, $this->creates());
+    }
+
+    public function testCardFieldsNeverPayNextToAMethodLeftOpen(): void
+    {
+        $order = $this->started('paypal');
+        $this->api->now('GET /payments/pay_1', self::waiting());
+
+        $this->assertSame(self::CHECKOUT_URL, $this->processor(self::inline())->process($order, self::TOKEN, 'card'));
+        $this->assertCount(1, $this->creates(), 'the card is not charged');
+        $this->assertSame('redirect', $this->fresh($order)->meta(OrderMeta::INTEGRATION));
+    }
+
+    public function testAMethodThatWasPaidWhileAwayIsNotPaidAgain(): void
+    {
+        $order = $this->started('paypal');
+        $this->api->now('GET /payments/pay_1', FakeApi::payment(['status' => 'succeeded']));
+
+        try {
+            $this->processor()->process($order, '', 'paypal');
+            $this->fail('No exception.');
+        } catch (PaymentException $e) {
+            $this->assertSame('This order is paid already.', $e->getMessage());
+        }
+
+        $this->assertTrue($this->isPaid($order));
+        $this->assertCount(1, $this->creates());
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function closedWhileAway(): iterable
+    {
+        foreach (['failed', 'expired', 'canceled'] as $status) {
+            foreach (['paypal', 'klarna', 'card', ''] as $next) {
+                yield $status . ', then ' . ('' === $next ? 'any' : $next) => [$status, $next];
+            }
+        }
+    }
+
+    #[DataProvider('closedWhileAway')]
+    public function testAMethodThatEndedWhileAwayStartsANewPayment(string $status, string $next): void
+    {
+        $order = $this->started('paypal');
+        $this->api->now('GET /payments/pay_1', FakeApi::payment(['status' => $status]));
+        $this->api->now('POST /payments', self::hostedSecond(), 201);
+
+        $this->assertSame(self::SECOND_URL, $this->processor()->process($order, '', $next));
+        $this->assertCount(2, $this->creates());
+        $this->assertSame('zc-' . self::INSTALL . '-1-r2', $this->lastKey());
+        $this->assertSame('pay_2', $this->fresh($order)->meta(OrderMeta::PAYMENT_ID));
+
+        // Back from the second: its page, not the first's.
+        $this->api->now('GET /payments/pay_2', self::waiting(['id' => 'pay_2']));
+        $this->assertSame(self::SECOND_URL, $this->processor()->process($this->fresh($order), '', $next));
+        $this->assertCount(2, $this->creates());
+    }
+
+    public function testAMethodTheShopperCancelledAtItsGatewayLetsAnotherBePicked(): void
+    {
+        $order = $this->started('paypal');
+        $this->api->now('GET /payments/pay_1', FakeApi::payment([])); // Open again: nothing picked.
+        $this->api->now('POST /payments/pay_1/cancel', FakeApi::payment(['status' => 'canceled']), 202);
+        $this->api->now('POST /payments', self::hostedSecond(), 201);
+
+        $this->assertSame(self::SECOND_URL, $this->processor()->process($order, '', 'klarna'));
+        $this->assertCount(1, $this->api->to('POST /payments/pay_1/cancel'));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function stillOpen(): iterable
+    {
+        yield 'on its page' => ['requires_action'];
+        yield 'being decided' => ['processing'];
+        yield 'part paid' => ['partially_paid'];
+    }
+
+    #[DataProvider('stillOpen')]
+    public function testAnOpenPaymentForAnotherTotalIsNeitherResumedNorPaidNextTo(string $status): void
+    {
+        $order = $this->setTotal($this->started('paypal'), '29.99');
+        $this->api->now('GET /payments/pay_1', FakeApi::payment(['status' => $status]));
+
+        try {
+            $this->processor()->process($order, '', 'paypal');
+            $this->fail('No exception.');
+        } catch (PaymentException $e) {
+            $this->assertSame('A payment for this order is still in progress. Please wait a moment and try again.', $e->getMessage());
+        }
+        $this->assertCount(1, $this->creates());
+    }
+
+    public function testNoAnswerFromTheApiNeverStartsASecondPayment(): void
+    {
+        $order = $this->started('paypal');
+        $order->setMeta(OrderMeta::PAYMENT_STATUS, 'requires_action');
+        $order->save();
+        $this->api->unreachable('GET /payments/pay_1');
+
+        try {
+            $this->processor()->process($this->fresh($order), '', 'paypal');
+            $this->fail('No exception.');
+        } catch (PaymentException) {
+            $this->assertCount(1, $this->creates());
+        }
+    }
+
+    public function testThePagesLinkIsKeptOnlyForItsOwnPayment(): void
+    {
+        $order = $this->started('paypal');
+        $order->setMeta(OrderMeta::PAYMENT_ID, 'pay_9'); // Another payment became the order's.
+        $order->save();
+        $this->api->now('GET /payments/pay_9', self::waiting(['id' => 'pay_9']));
+
+        $this->expectException(PaymentException::class);
+
+        $this->processor()->process($this->fresh($order), '', 'paypal');
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function badLinks(): iterable
+    {
+        yield 'not https' => ['pay_1 http://pay.example.com/p/pay_1'];
+        yield 'a script' => ['pay_1 javascript:alert(1)'];
+        yield 'no payment' => [self::CHECKOUT_URL];
+        yield 'empty' => ['pay_1 '];
+    }
+
+    #[DataProvider('badLinks')]
+    public function testOnlyAnHttpsLinkIsGoneTo(string $saved): void
+    {
+        $order = $this->started('paypal');
+        $order->setMeta(OrderMeta::CHECKOUT_URL, $saved);
+        $order->save();
+        $this->api->now('GET /payments/pay_1', self::waiting());
+
+        $this->expectException(PaymentException::class);
+
+        $this->processor()->process($this->fresh($order), '', 'paypal');
+    }
+
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function ages(): iterable
+    {
+        $short = 'https://checkout.example.com/c/Vq3mY2xN8bR5tK1wE7uH0a';
+        yield 'a link with its secret, in time' => [self::CHECKOUT_URL, '+10 minutes', true];
+        yield 'a link with its secret, past the page' => [self::CHECKOUT_URL, '-1 minute', false];
+        yield 'a short link, in time' => [$short, '+10 minutes', true];
+        yield 'a short link, past the page' => [$short, '-1 minute', true];
+    }
+
+    #[DataProvider('ages')]
+    public function testALinkWhoseSecretHasRunOutIsNotGoneTo(string $url, string $expires, bool $goes): void
+    {
+        $order = $this->started('paypal');
+        $order->setMeta(OrderMeta::CHECKOUT_URL, 'pay_1 ' . $url);
+        $order->save();
+        $this->api->now('GET /payments/pay_1', self::waiting([
+            'checkout' => ['return_url' => self::RETURN_URL, 'expires_at' => gmdate('Y-m-d\TH:i:s\Z', (int) strtotime($expires))],
+        ]));
+
+        if (!$goes) {
+            $this->expectException(PaymentException::class);
+        }
+
+        $this->assertSame($url, $this->processor()->process($this->fresh($order), '', 'paypal'));
+    }
+
+    public function testAPaymentFromBeforeLinksWereKeptIsBeingDecidedOnTheConfirmingPage(): void
+    {
+        $order = $this->started('paypal');
+        $order->deleteMeta(OrderMeta::CHECKOUT_URL);
+        $order->save();
+        $this->api->now('GET /payments/pay_1', FakeApi::payment(['status' => 'processing']));
+
+        $this->assertSame(self::RETURN_URL, $this->processor()->process($this->fresh($order), '', 'paypal'));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function ended(): iterable
+    {
+        yield 'paid' => [['status' => 'succeeded']];
+        yield 'declined' => [FakeApi::declined('No.')];
+        yield 'expired' => [['status' => 'expired']];
+        yield 'canceled' => [['status' => 'canceled']];
+    }
+
+    /**
+     * @param array<string, mixed> $payment
+     */
+    #[DataProvider('ended')]
+    public function testTheLinkIsForgottenOnceThePaymentEnds(array $payment): void
+    {
+        $order = $this->started('paypal');
+        $this->assertSame('pay_1 ' . self::CHECKOUT_URL, $order->meta(OrderMeta::CHECKOUT_URL));
+        $this->api->now('GET /payments/pay_1', FakeApi::payment($payment));
+
+        (new StatusSync($this->clients(), $this->locks(), $this->logger(), $this->orders, $this->settings(), FakeUrls::SITE))->refreshPayment($order);
+
+        $this->assertSame('', $this->fresh($order)->meta(OrderMeta::CHECKOUT_URL));
+    }
+
+    /**
+     * An order whose card fields payment waits on 3-D Secure.
+     */
+    private function atTheBank(): Order
+    {
+        $this->api->now('POST /payments', self::action(self::ACS_URL));
+        $order = $this->order();
+        $this->processor(self::inline())->process($order, self::TOKEN);
+
+        return $this->fresh($order);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function nextTries(): iterable
+    {
+        yield 'another card' => [self::NEW_TOKEN, 'card'];
+        yield 'another card, no methods shown' => [self::NEW_TOKEN, ''];
+        yield 'PayPal' => ['', 'paypal'];
+        yield 'Klarna' => ['', 'klarna'];
+    }
+
+    #[DataProvider('nextTries')]
+    public function testBackFromTheBankGoesBackToIt(string $token, string $method): void
+    {
+        $order = $this->atTheBank();
+        $this->api->now('GET /payments/pay_1', self::action(self::ACS_URL));
+
+        $this->assertSame(self::ACS_URL, $this->processor(self::inline())->process($order, $token, $method));
+        $this->assertCount(1, $this->creates(), 'no second charge');
+        $this->assertLogLeavesOut(['acs.example']);
+        $this->assertStringNotContainsString('acs.example', (string) $this->db->value('SELECT GROUP_CONCAT(meta_value) FROM ' . $this->db->table(Schema::ORDER_META)), 'never kept');
+    }
+
+    public function testBackFromTheBankWhileItDecidesIsTheConfirmingPage(): void
+    {
+        $order = $this->atTheBank();
+        $this->api->now('GET /payments/pay_1', FakeApi::payment(['status' => 'processing']));
+
+        $this->assertSame(self::RETURN_URL, $this->processor(self::inline())->process($order, self::NEW_TOKEN));
+        $this->assertCount(1, $this->creates());
+    }
+
+    public function testBackFromAFailedBankCheckTakesTheNewCard(): void
+    {
+        $order = $this->atTheBank();
+        $this->api->now('GET /payments/pay_1', FakeApi::payment(FakeApi::declined('No.')));
+        $this->api->now('POST /payments', FakeApi::payment(self::SECOND_PAID));
+
+        $this->assertSame(self::SUCCESS_URL, $this->processor(self::inline())->process($order, self::NEW_TOKEN));
+        $this->assertCount(2, $this->creates());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function badBanks(): iterable
+    {
+        yield 'none' => [self::waiting()];
+        yield 'a script' => [self::action('javascript:alert(1)')];
+        yield 'not https' => [self::action('http://acs.example/3ds')];
+    }
+
+    /**
+     * @param array<string, mixed> $payment
+     */
+    #[DataProvider('badBanks')]
+    public function testABankPageThatIsNotHttpsIsNeverGoneTo(array $payment): void
+    {
+        $order = $this->atTheBank();
+        $this->api->now('GET /payments/pay_1', $payment);
+
+        $this->expectException(PaymentException::class);
+
+        $this->processor(self::inline())->process($order, self::NEW_TOKEN);
+    }
+
+    public function testBackFromTheBankWithAnotherTotalIsNotSentToPayTheOldOne(): void
+    {
+        $order = $this->setTotal($this->atTheBank(), '29.99');
+        $this->api->now('GET /payments/pay_1', self::action(self::ACS_URL));
+
+        $this->expectException(PaymentException::class);
+
+        $this->processor(self::inline())->process($order, self::NEW_TOKEN);
+    }
+
+    public function testCardFieldsAfterAPaymentPageForgetItsLink(): void
+    {
+        $order = $this->started('paypal');
+        $this->api->now('GET /payments/pay_1', FakeApi::payment(['status' => 'expired']));
+        $this->api->now('POST /payments', self::action(self::ACS_URL, ['id' => 'pay_2']));
+
+        $this->processor(self::inline())->process($order, self::TOKEN, 'card');
+
+        $this->assertSame('', $this->fresh($order)->meta(OrderMeta::CHECKOUT_URL));
+    }
+
     public function testAnUncheckableInProgressPaymentIsRefused(): void
     {
         $this->api->error('GET /payments/pay_1', 404, 'invalid_request_error', 'resource_missing');
@@ -1279,8 +1700,8 @@ final class PaymentProcessorTest extends TestCase
         $this->assertSame('processing', $this->fresh($order)->meta(OrderMeta::PAYMENT_STATUS));
 
         $this->api->json('GET /payments/pay_1', FakeApi::payment(['status' => 'processing']));
-        $this->expectExceptionMessage('A payment for this order is still in progress.');
-        $this->processor(self::inline())->process($this->fresh($order), self::NEW_TOKEN);
+        $this->assertSame(self::RETURN_URL, $this->processor(self::inline())->process($this->fresh($order), self::NEW_TOKEN));
+        $this->assertCount(4, $this->creates());
     }
 
     public function testAnAbortMidCallLeavesTheRequestForTheNextAttempt(): void

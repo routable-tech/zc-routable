@@ -82,6 +82,9 @@ final class StatusSync
 
         $order->setMeta(OrderMeta::PAYMENT_STATUS, self::statusValue($payment));
         $order->setMeta(OrderMeta::LIVEMODE, $payment->livemode ? 'yes' : 'no');
+        if (Outcome::Approved === $outcome || Outcome::Failed === $outcome) {
+            $order->deleteMeta(OrderMeta::CHECKOUT_URL); // Nothing left to pay there.
+        }
         $order->save();
 
         if (Outcome::Approved === $outcome && !self::isPaid($order)) {

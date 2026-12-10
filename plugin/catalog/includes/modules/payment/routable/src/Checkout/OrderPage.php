@@ -15,6 +15,7 @@ use Routable\ZenCart\Payments\OrderMeta;
 use Routable\ZenCart\Payments\Outcome;
 use Routable\ZenCart\Payments\PaymentProcessor;
 use Routable\ZenCart\Payments\StatusSync;
+use Routable\ZenCart\Payments\Voucher;
 
 /**
  * Only an order placed with this module, opened with its key ({@see OrderKey}), is found; anything else is not found,
@@ -25,7 +26,8 @@ use Routable\ZenCart\Payments\StatusSync;
  *   total changed ({@see StatusSync::wasLetGo()}) → the pay page with why; otherwise the page shows and keeps checking.
  *   No answer from the API shows the page too.
  * - {@see self::pay()}, the order's page to pay again (after a decline, the payment page's `cancel_url`): paid → the
- *   "thank you" page; a payment still going → the confirming page; else it shows.
+ *   "thank you" page; a payment being decided, or a voucher to pay (which it shows) → the confirming page; else it shows.
+ *   One left at PayPal or the bank shows too: paying again goes back to it ({@see \Routable\ZenCart\Payments\PaymentProcessor}).
  * - {@see self::poll()}, what the confirming page checks: `{status: approved|failed|action|pending, redirect?,
  *   message?}`; the API is asked at most once every {@see self::THROTTLE} seconds per order, the saved status answers
  *   in between. The secret key never reaches the browser.
@@ -41,7 +43,8 @@ final class OrderPage
     /** Milliseconds before "still confirming". */
     public const TIMEOUT = 120000;
 
-    private const IN_PROGRESS = ['processing', 'requires_action', 'requires_capture', 'partially_paid'];
+    /** What the confirming page follows to its end, with nothing for the shopper to do here. */
+    private const FOLLOWED = ['processing', 'requires_capture', 'partially_paid'];
 
     public function __construct(
         private readonly StatusSync $status,
@@ -87,7 +90,9 @@ final class OrderPage
         if (StatusSync::isPaid($order)) {
             return PageResult::redirect($this->urls->success($order));
         }
-        if (in_array($order->meta(OrderMeta::PAYMENT_STATUS), self::IN_PROGRESS, true)) {
+        $status = $order->meta(OrderMeta::PAYMENT_STATUS);
+        $voucher = 'requires_action' === $status ? Voucher::ofOrder($order) : null;
+        if (in_array($status, self::FOLLOWED, true) || (null !== $voucher && !$voucher->expired(new \DateTimeImmutable()))) {
             return PageResult::redirect($this->urls->returnUrl($order));
         }
 

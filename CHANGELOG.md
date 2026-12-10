@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.4 — 2026-12-10
+
+- A customer who goes back to the store from PayPal, Klarna or their bank's check and pays again is taken back to that
+  payment, where they can finish it or choose another way to pay. Before, they saw "A payment for this order is still in
+  progress" and couldn't pay.
+
 ## v0.1.3 — 2026-12-10
 
 - Methods to show: each method has a tick box, its logo and a box for your own name for it. Blank keeps its own name.

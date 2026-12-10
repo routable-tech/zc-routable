@@ -34,6 +34,13 @@ final class OrderMeta
     /** The method the payment page was made for (`payment_method`), or '' for its own choice. */
     public const METHOD = 'method';
 
+    /**
+     * Where the shopper pays the payment page's payment: `pay_… https://…`, the payment it's for and its page's link. A
+     * shopper back from a payment still open goes there again ({@see PaymentProcessor}). Whoever has the link can pay with
+     * it, so it's never logged, and goes once the payment ends.
+     */
+    public const CHECKOUT_URL = 'checkout_url';
+
     /** `yes` / `no`: the payment's livemode. */
     public const LIVEMODE = 'livemode';
 

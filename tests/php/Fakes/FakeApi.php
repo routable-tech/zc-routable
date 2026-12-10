@@ -33,6 +33,18 @@ final class FakeApi implements HttpClient
         return $this;
     }
 
+    /**
+     * From now on a route answers this, whatever it was to answer.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function now(string $route, array $body, int $status = 200): self
+    {
+        unset($this->routes[$route]);
+
+        return $this->json($route, $body, $status);
+    }
+
     public function error(string $route, int $status, string $type, string $code = 'some_code', string $param = ''): self
     {
         $error = ['type' => $type, 'code' => $code, 'message' => 'Raw API message sk_test_leak', 'request_id' => 'req_123'];
