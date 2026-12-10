@@ -171,6 +171,9 @@ final class CheckoutTest extends TestCase
         yield 'spanish' => ['es', 'es'];
         yield 'brazil' => ['pt_BR', 'pt'];
         yield 'french canada' => ['fr-CA', 'fr'];
+        yield 'hebrew' => ['he', 'he'];
+        yield 'israel' => ['he-IL', 'he'];
+        yield 'hebrew, its old code' => ['iw', 'he'];
         yield 'simplified chinese' => ['zh_CN', 'zh'];
         yield 'traditional chinese is english' => ['zh_TW', 'en'];
         yield 'hong kong is english' => ['zh-HK', 'en'];
@@ -188,6 +191,8 @@ final class CheckoutTest extends TestCase
     {
         $this->assertSame('fr', CheckoutLanguage::forCustomer(self::settings(['MODULE_PAYMENT_ROUTABLE_CHECKOUT_LANGUAGE' => 'fr']), 'es'));
         $this->assertSame('es', CheckoutLanguage::forCustomer(self::settings([]), 'es'));
+        $this->assertSame('he', CheckoutLanguage::forCustomer(self::settings(['MODULE_PAYMENT_ROUTABLE_CHECKOUT_LANGUAGE' => 'he']), 'en'));
+        $this->assertSame(array_merge([''], CheckoutLanguage::LANGUAGES), array_keys(CheckoutLanguage::choices()));
         $this->assertSame('en', CheckoutLanguage::forCustomer(self::settings(['MODULE_PAYMENT_ROUTABLE_CHECKOUT_LANGUAGE' => 'xx']), 'de'));
     }
 

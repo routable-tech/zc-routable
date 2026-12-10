@@ -16,7 +16,7 @@ use Routable\ZenCart\Support\Text;
  */
 final class CheckoutLanguage
 {
-    public const LANGUAGES = ['en', 'es', 'zh', 'pt', 'fr'];
+    public const LANGUAGES = ['en', 'es', 'zh', 'pt', 'fr', 'he'];
 
     private const TRADITIONAL = ['zh_tw', 'zh_hk', 'zh_mo'];
 
@@ -38,6 +38,7 @@ final class CheckoutLanguage
             'zh' => '中文（简体）',
             'pt' => 'Português',
             'fr' => 'Français',
+            'he' => 'עברית',
         ];
     }
 
@@ -63,6 +64,7 @@ final class CheckoutLanguage
             return 'en';
         }
         $language = explode('_', $locale)[0];
+        $language = $language === 'iw' ? 'he' : $language; // Hebrew's old code
 
         return in_array($language, self::LANGUAGES, true) ? $language : 'en';
     }

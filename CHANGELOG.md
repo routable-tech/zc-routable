@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.1.5 — 2026-12-10
+
+- Hebrew is a checkout language: the payment page and card fields, right to left.
+
 ## v0.1.4 — 2026-12-10
 
 - A customer who goes back to the store from PayPal, Klarna or their bank's check and pays again is taken back to that
