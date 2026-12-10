@@ -667,6 +667,7 @@ final class PaymentProcessorTest extends TestCase
         yield 'processing' => ['processing'];
         yield 'requires action' => ['requires_action'];
         yield 'requires capture' => ['requires_capture'];
+        yield 'partly paid in crypto' => ['partially_paid'];
     }
 
     #[DataProvider('inProgress')]

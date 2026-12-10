@@ -15,7 +15,7 @@ message, page and logo is neutral.
 
 ## Install
 
-1. Unzip `Routable-v0.1.1.zip` into the store's `zc_plugins/` folder (it makes `zc_plugins/Routable/v0.1.1/`).
+1. Unzip `Routable-v0.1.2.zip` into the store's `zc_plugins/` folder (it makes `zc_plugins/Routable/v0.1.2/`).
 2. Admin → Modules → Plugin Manager → Routable Payments → Install.
 3. Admin → Modules → Payment → Routable → Install. This adds the order statuses "Awaiting payment", "Payment failed"
    and "Refunded" (or uses ones you have with those names) and copies `routable_webhook.php` into the store's folder.
@@ -34,7 +34,8 @@ message, page and logo is neutral.
 3. The confirming page checks the payment every few seconds and sends the shopper on: to Zen Cart's thank-you page
    once paid, or to the order's page to pay again (with why) after a decline. A method paid later with a voucher
    (Multibanco) shows the details to pay with there instead; the order stays "Awaiting payment" until it's paid,
-   and fails if it isn't by the voucher's date.
+   and fails if it isn't by the voucher's date. A crypto payment that came short waits the same way, with a note the
+   customer never sees of how much arrived and how much is left; they can pay the rest on the payment page.
 4. The webhook settles the order even if the shopper never comes back: paid → your paid status ("Processing" by
    default), failed → "Payment failed".
 
@@ -69,7 +70,8 @@ order too. Once the whole order is refunded it moves to the refunded status.
 ## The account check
 
 Zen Cart has no scheduler, so the account (its name and Pro or Lite mode) is checked again at most once a day, when
-an admin opens the Routable connection page. Opening that page also sets the webhook up again if it's missing.
+an admin opens the Routable connection page. Opening that page also sets the webhook up again if it's
+missing, or adds the events a new version of the plugin listens to (upgrading in Plugin Manager does that too).
 
 ## Uninstall
 
@@ -84,8 +86,8 @@ composer install          # also copies the PHP SDK into vendor-prefixed/ under 
 composer check            # PSR-12, PHPStan level 8, PHPUnit
 node --test tests/js/*.test.js
 tools/build-zip.sh        # dist/Routable-<version>.zip
-php tools/zip-check.php dist/Routable-v0.1.1.zip  # only the runtime files, all there, the SDK prefixed
-tools/zc-check.sh dist/Routable-v0.1.1.zip latest # lint it inside a real Zen Cart release (or a tag, like v2.2.1)
+php tools/zip-check.php dist/Routable-v0.1.2.zip  # only the runtime files, all there, the SDK prefixed
+tools/zc-check.sh dist/Routable-v0.1.2.zip latest # lint it inside a real Zen Cart release (or a tag, like v2.2.1)
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of that on every push to master and every pull request: the PHP tests on PHP

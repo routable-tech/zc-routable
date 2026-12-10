@@ -120,6 +120,7 @@ final class OrderPageTest extends TestCase
         yield 'declined with a message' => [FakeApi::declined('Insufficient funds.'), 'pay', 'Insufficient funds.'];
         yield 'expired' => [['status' => 'expired'], 'pay', 'Your payment session expired. Please try again.'];
         yield 'still processing' => [['status' => 'processing'], 'show', ''];
+        yield 'partly paid in crypto' => [['status' => 'partially_paid'], 'show', ''];
         yield 'still on 3-D Secure' => [['status' => 'requires_action'], 'show', ''];
     }
 
@@ -183,6 +184,13 @@ final class OrderPageTest extends TestCase
     public function testAPaymentStillGoingSendsTheShopperToWaitForIt(): void
     {
         $order = $this->keyed('processing');
+
+        $this->assertEquals(PageResult::redirect($this->urls->returnUrl($order)), $this->page()->pay($order, $this->key));
+    }
+
+    public function testAnOrderPartlyPaidInCryptoIsNeverPaidAgainInFull(): void
+    {
+        $order = $this->keyed('partially_paid');
 
         $this->assertEquals(PageResult::redirect($this->urls->returnUrl($order)), $this->page()->pay($order, $this->key));
     }

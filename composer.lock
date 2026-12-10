@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5faccf0a2982f50d67ec919cc2cb7081",
+    "content-hash": "15be5e2183f5fc6ed4739a327efa3f04",
     "packages": [
         {
             "name": "routable/routable-php",
-            "version": "v0.2.2",
+            "version": "v0.3.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/routable-tech/sdk-php.git",
-                "reference": "84a44f6e77cd36c75894a1b30ce4d0022dfa31c5"
+                "reference": "a4787277b6ca403d49181309ac9816a12a460ca3"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/routable-tech/sdk-php/zipball/84a44f6e77cd36c75894a1b30ce4d0022dfa31c5",
-                "reference": "84a44f6e77cd36c75894a1b30ce4d0022dfa31c5",
+                "url": "https://api.github.com/repos/routable-tech/sdk-php/zipball/a4787277b6ca403d49181309ac9816a12a460ca3",
+                "reference": "a4787277b6ca403d49181309ac9816a12a460ca3",
                 "shasum": ""
             },
             "require": {
@@ -60,10 +60,10 @@
             ],
             "support": {
                 "issues": "https://github.com/routable-tech/sdk-php/issues",
-                "source": "https://github.com/routable-tech/sdk-php/tree/v0.2.2"
+                "source": "https://github.com/routable-tech/sdk-php/tree/v0.3.0"
             },
-            "time": "2026-12-09T11:08:42+00:00",
-            "published-time": "2026-12-09T11:14:12+00:00"
+            "time": "2026-12-10T11:38:05+00:00",
+            "published-time": "2026-12-10T13:24:03+00:00"
         }
     ],
     "packages-dev": [
@@ -367,16 +367,16 @@
         },
         {
             "name": "composer/composer",
-            "version": "2.11.3",
+            "version": "2.11.4",
             "source": {
                 "type": "git",
                 "url": "https://github.com/composer/composer.git",
-                "reference": "e4a580d4d41edb0eb5a470f441c9780ba49df75f"
+                "reference": "d55fa03e49a8196d671e0a2ad8358b642ae85f2e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/composer/composer/zipball/e4a580d4d41edb0eb5a470f441c9780ba49df75f",
-                "reference": "e4a580d4d41edb0eb5a470f441c9780ba49df75f",
+                "url": "https://api.github.com/repos/composer/composer/zipball/d55fa03e49a8196d671e0a2ad8358b642ae85f2e",
+                "reference": "d55fa03e49a8196d671e0a2ad8358b642ae85f2e",
                 "shasum": ""
             },
             "require": {
@@ -466,7 +466,7 @@
                 "irc": "ircs://irc.libera.chat:6697/composer",
                 "issues": "https://github.com/composer/composer/issues",
                 "security": "https://github.com/composer/composer/security/policy",
-                "source": "https://github.com/composer/composer/tree/2.11.3"
+                "source": "https://github.com/composer/composer/tree/2.11.4"
             },
             "funding": [
                 {
@@ -478,8 +478,8 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-24T09:14:18+00:00",
-            "published-time": "2026-11-24T09:17:33+00:00"
+            "time": "2026-12-09T15:36:26+00:00",
+            "published-time": "2026-12-09T16:14:09+00:00"
         },
         {
             "name": "composer/metadata-minifier",

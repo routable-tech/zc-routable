@@ -25,7 +25,7 @@ final class MethodTest extends TestCase
     public function testEveryMethodInDisplayOrder(): void
     {
         $this->assertSame(
-            ['card', 'paypal', 'klarna', 'afterpay', 'affirm', 'amazon_pay', 'cashapp', 'kakao_pay', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco'],
+            ['card', 'paypal', 'klarna', 'afterpay', 'affirm', 'amazon_pay', 'cashapp', 'kakao_pay', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco', 'crypto'],
             array_keys(Method::all()),
         );
     }
@@ -40,7 +40,7 @@ final class MethodTest extends TestCase
 
     public function testAnUnknownMethodIsNone(): void
     {
-        $this->assertNull(Method::find('crypto'));
+        $this->assertNull(Method::find('bitcoin'));
         $this->assertNull(Method::find(''));
         $this->assertNull(Method::find('MULTIBANCO'));
     }
@@ -56,6 +56,7 @@ final class MethodTest extends TestCase
         yield 'kakao_pay' => ['kakao_pay', 'Kakao Pay'];
         yield 'ideal' => ['ideal', 'iDEAL | Wero'];
         yield 'multibanco' => ['multibanco', 'Multibanco'];
+        yield 'crypto' => ['crypto', 'Crypto'];
     }
 
     #[DataProvider('names')]
@@ -98,6 +99,7 @@ final class MethodTest extends TestCase
         yield 'Kakao Pay in KRW' => ['kakao_pay', 'KRW', true];
         yield 'Kakao Pay in EUR' => ['kakao_pay', 'EUR', false];
         yield 'Kakao Pay in USD' => ['kakao_pay', 'USD', false];
+        yield 'crypto in USD' => ['crypto', 'USD', true];
         yield 'PayPal in any' => ['paypal', 'JPY', true];
         yield 'card in any' => ['card', 'KRW', true];
     }
@@ -139,7 +141,7 @@ final class MethodTest extends TestCase
     {
         $logos = array_values(array_intersect(PaymentLogos::ids(), array_keys(Method::all())));
 
-        $this->assertSame(['amazon_pay', 'cashapp', 'kakao_pay', 'klarna', 'afterpay', 'affirm', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco'], $logos);
+        $this->assertSame(['amazon_pay', 'cashapp', 'kakao_pay', 'klarna', 'afterpay', 'affirm', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco', 'crypto'], $logos);
         foreach ($logos as $id) {
             $this->assertSame(Method::find($id)?->name, PaymentLogos::label($id), $id);
         }

@@ -40,6 +40,7 @@ final class PaymentLogos
         'p24' => 'P24',
         'trustly' => 'Trustly',
         'multibanco' => 'Multibanco',
+        'crypto' => 'Crypto',
     ];
 
     /** Logos of methods that aren't a choice above. */

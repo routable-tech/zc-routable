@@ -73,7 +73,7 @@ final class PaymentProcessor
     public const TOKEN_PATTERN = '/^otok_[A-Za-z0-9]{24}$/D';
 
     /** Statuses of a payment that may still be paid: never start another next to it. */
-    private const IN_PROGRESS = ['processing', 'requires_action', 'requires_capture'];
+    private const IN_PROGRESS = ['processing', 'requires_action', 'requires_capture', 'partially_paid'];
 
     /** API codes that mean the card fields token can't be used again. */
     private const SPENT_TOKEN = ['card_token_used', 'card_token_expired', 'card_not_found'];

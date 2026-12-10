@@ -18,6 +18,7 @@ use Routable\ZenCart\Payments\Refunds;
 use Routable\ZenCart\Payments\StatusSync;
 use Routable\ZenCart\Support\LogContext;
 use Routable\ZenCart\Support\Logger;
+use Routable\ZenCart\Support\Money;
 use Routable\ZenCart\Vendor\Routable\Exception\RoutableException;
 use Routable\ZenCart\Vendor\Routable\Log\LogSanitizer;
 use Routable\ZenCart\Vendor\Routable\Resource\Event;
@@ -123,7 +124,7 @@ final class EventHandler
             return match ($kind) {
                 'refund' => $this->refunds->sync($order, $id),
                 'dispute' => self::noteDispute($event, $order),
-                default => $this->syncPayment($order, $paymentId),
+                default => $this->syncPayment($event, $order, $paymentId),
             };
         });
     }
@@ -151,11 +152,39 @@ final class EventHandler
         );
     }
 
-    private function syncPayment(Order $order, string $paymentId): string
+    private function syncPayment(Event $event, Order $order, string $paymentId): string
     {
         $this->status->sync($order, $paymentId);
+        if ('payment.late_payment' === $event->type) {
+            return self::noteLatePayment($event, $order, $paymentId);
+        }
 
         return $this->status->leftAlone();
+    }
+
+    /**
+     * Notes money that reached a payment after it was closed (the shopper never sees it): it's not part of the payment,
+     * so the order stays as it is and the merchant decides. Sent once per attempt.
+     */
+    private static function noteLatePayment(Event $event, Order $order, string $paymentId): string
+    {
+        $object = $event->dataObject ?? [];
+        $last = null;
+        foreach (is_array($object['attempts'] ?? null) ? $object['attempts'] : [] as $attempt) {
+            $late = is_array($attempt) && is_array($attempt['late_payment'] ?? null) ? $attempt['late_payment'] : null;
+            if (null !== $late && (null === $last || (string) ($late['received_at'] ?? '') >= (string) ($last['received_at'] ?? ''))) {
+                $last = $late;
+            }
+        }
+        $amount = $last['amount_received'] ?? null;
+        $currency = is_string($object['currency'] ?? null) ? $object['currency'] : '';
+        $order->note(sprintf(
+            'Routable payment %1$s received %2$s after it was closed. This order is unchanged: ship it or refund the money with your payment provider.',
+            $paymentId,
+            is_int($amount) && '' !== $currency ? Money::fromMinor($amount, $currency) . ' ' . $currency : 'money',
+        ));
+
+        return '';
     }
 
     /**

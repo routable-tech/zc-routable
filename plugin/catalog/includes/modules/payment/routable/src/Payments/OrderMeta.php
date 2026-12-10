@@ -70,6 +70,9 @@ final class OrderMeta
     /** The voucher the current payment waits on, JSON ({@see Voucher}): set while it's waiting, kept for the record. */
     public const VOUCHER = 'voucher';
 
+    /** What a partly paid payment had received and still lacked when it was last noted (`pay_…:received/remaining`). */
+    public const PARTLY_PAID = 'partly_paid';
+
     private function __construct()
     {
     }

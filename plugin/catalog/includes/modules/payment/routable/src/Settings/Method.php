@@ -97,6 +97,7 @@ final class Method
             new self('p24', 'P24'),
             new self('trustly', 'Trustly'),
             new self('multibanco', 'Multibanco', ['EUR'], 11),
+            new self('crypto', 'Crypto'),
         ];
     }
 }

@@ -63,7 +63,7 @@ final class EndpointManagerTest extends TestCase
     public function testTheEventsAreTheOnesThePluginActsOn(): void
     {
         $this->assertSame(
-            ['payment.succeeded', 'payment.failed', 'payment.canceled', 'payment.expired', 'payment.requires_action', 'refund.succeeded', 'refund.failed', 'dispute.opened', 'dispute.won', 'dispute.lost'],
+            ['payment.succeeded', 'payment.failed', 'payment.canceled', 'payment.expired', 'payment.requires_action', 'payment.partially_paid', 'payment.late_payment', 'refund.succeeded', 'refund.failed', 'dispute.opened', 'dispute.won', 'dispute.lost'],
             EndpointManager::EVENTS
         );
     }
@@ -132,6 +132,63 @@ final class EndpointManagerTest extends TestCase
 
         $this->assertSame(['url' => self::URL, 'enabled_events' => EndpointManager::EVENTS, 'status' => 'enabled'], FakeApi::body($this->api->last()));
         $this->assertSame(['we_1', 'whsec_saved'], $this->savedNow());
+    }
+
+    public function testAddEventsKeepsTheMerchantsOwnAndEverythingElse(): void
+    {
+        $this->api->json('GET /webhook-endpoints/we_1', FakeApi::webhookEndpoint(['status' => 'disabled', 'enabled_events' => ['customer.created', 'payment.succeeded']]));
+        $this->api->json('PATCH /webhook-endpoints/we_1', FakeApi::webhookEndpoint());
+
+        $this->manager(self::saved())->addEvents();
+
+        $this->assertSame(
+            ['enabled_events' => array_merge(['customer.created', 'payment.succeeded'], array_values(array_diff(EndpointManager::EVENTS, ['payment.succeeded'])))],
+            FakeApi::body($this->api->last())
+        );
+        $this->assertSame(['we_1', 'whsec_saved'], $this->savedNow());
+    }
+
+    /**
+     * @return iterable<string, array{list<string>}>
+     */
+    public static function complete(): iterable
+    {
+        yield 'all of them' => [EndpointManager::EVENTS];
+        yield 'every event' => [['*']];
+    }
+
+    /**
+     * @param list<string> $events
+     */
+    #[DataProvider('complete')]
+    public function testAddEventsChangesNothingWhenNoneIsMissing(array $events): void
+    {
+        $this->api->json('GET /webhook-endpoints/we_1', FakeApi::webhookEndpoint(['enabled_events' => $events]));
+
+        $this->manager(self::saved())->addEvents();
+
+        $this->assertCount(1, $this->api->requests);
+    }
+
+    public function testAddEventsNeverMakesAnEndpoint(): void
+    {
+        $this->manager(self::none())->addEvents();
+        $this->assertSame([], $this->api->requests, 'none saved');
+
+        $this->api->error('GET /webhook-endpoints/we_1', 404, 'invalid_request_error');
+        $this->manager(self::saved())->addEvents();
+        $this->assertCount(1, $this->api->requests, 'deleted by the merchant');
+    }
+
+    public function testAddEventsRefusedIsOnlyLogged(): void
+    {
+        $this->api->json('GET /webhook-endpoints/we_1', FakeApi::webhookEndpoint(['enabled_events' => ['payment.succeeded']]));
+        $this->api->error('PATCH /webhook-endpoints/we_1', 403, 'permission_error');
+
+        $this->manager(self::saved())->addEvents();
+
+        $this->assertStringContainsString('Webhook events not added', $this->logText());
+        $this->manager(self::saved() + ['ROUTABLE_SECRET_KEY' => ''])->addEvents();
     }
 
     public function testAnEndpointTakingEveryEventIsKept(): void

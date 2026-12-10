@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.2 — 2026-12-10
+
+- Crypto as a method on its own, with its logo, and among the payment logos.
+- An order whose crypto payment came short stays "Awaiting payment", with a note of how much arrived and how much is
+  left that the customer never sees, and another when more arrives. The customer can pay the rest on the payment page
+  for 3 days from the first coins, and the order is marked paid once it arrives. No new payment can be started on it
+  meanwhile.
+- Money that reaches a payment after it was closed is noted on the order, so you can ship it or refund the money.
+- Upgrading adds the new events to your webhook. If it can't, opening the Routable connection page does.
+- Needs the Routable PHP SDK 0.3.0.
+
 ## v0.1.1 — 2026-12-09
 
 - Afterpay / Clearpay, Affirm, Amazon Pay, Cash App Pay, Kakao Pay and Multibanco as methods on their own, each with

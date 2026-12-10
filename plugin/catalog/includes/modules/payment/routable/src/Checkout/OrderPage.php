@@ -41,7 +41,7 @@ final class OrderPage
     /** Milliseconds before "still confirming". */
     public const TIMEOUT = 120000;
 
-    private const IN_PROGRESS = ['processing', 'requires_action', 'requires_capture'];
+    private const IN_PROGRESS = ['processing', 'requires_action', 'requires_capture', 'partially_paid'];
 
     public function __construct(
         private readonly StatusSync $status,

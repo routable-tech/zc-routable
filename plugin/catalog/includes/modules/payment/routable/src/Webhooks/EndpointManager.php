@@ -44,6 +44,8 @@ final class EndpointManager
         'payment.canceled',
         'payment.expired',
         'payment.requires_action',
+        'payment.partially_paid',
+        'payment.late_payment',
         'refund.succeeded',
         'refund.failed',
         'dispute.opened',
@@ -104,6 +106,32 @@ final class EndpointManager
             return $this->putRight($client, $endpoint);
         } catch (RoutableException $e) {
             throw $this->failure('Webhook endpoint not set up.', $e);
+        }
+    }
+
+    /**
+     * Adds the events this version acts on to the saved endpoint, for a store set up by an earlier one. Changes nothing
+     * else, and makes no endpoint: one the merchant deleted or turned off stays that way. A failure is only logged;
+     * opening the connection page puts it right too.
+     */
+    public function addEvents(): void
+    {
+        try {
+            $client = $this->clients->client();
+            $endpoint = $this->saved($client);
+            if (null === $endpoint || in_array('*', $endpoint->enabledEvents, true)) {
+                return;
+            }
+            $missing = array_values(array_diff(self::EVENTS, $endpoint->enabledEvents));
+            if ([] === $missing) {
+                return;
+            }
+            $client->webhookEndpoints->update($endpoint->id, ['enabled_events' => array_merge(array_values($endpoint->enabledEvents), $missing)]);
+            $this->logger->info('Webhook events added.', ['webhook_endpoint_id' => $endpoint->id]);
+        } catch (NotConnectedException) {
+            return;
+        } catch (RoutableException $e) {
+            $this->logger->warning('Webhook events not added.', ['error' => get_class($e)]);
         }
     }
 

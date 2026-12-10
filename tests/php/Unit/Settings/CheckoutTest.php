@@ -29,12 +29,13 @@ final class CheckoutTest extends TestCase
     public function testTheMethodsInDisplayOrder(): void
     {
         $this->assertSame(
-            ['card', 'paypal', 'klarna', 'afterpay', 'affirm', 'amazon_pay', 'cashapp', 'kakao_pay', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco'],
+            ['card', 'paypal', 'klarna', 'afterpay', 'affirm', 'amazon_pay', 'cashapp', 'kakao_pay', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco', 'crypto'],
             CheckoutMethods::ids(),
         );
         $this->assertSame('Kakao Pay', CheckoutMethods::label('kakao_pay'));
         $this->assertSame('Multibanco', CheckoutMethods::label('multibanco'));
-        $this->assertSame('crypto', CheckoutMethods::label('crypto'), 'an unknown method keeps its ID');
+        $this->assertSame('Crypto', CheckoutMethods::label('crypto'));
+        $this->assertSame('bitcoin', CheckoutMethods::label('bitcoin'), 'an unknown method keeps its ID');
         $this->assertSame('Afterpay / Clearpay', CheckoutMethods::label('afterpay'));
         $this->assertSame('Cash App Pay', CheckoutMethods::label('cashapp'));
         $this->assertSame('iDEAL | Wero', CheckoutMethods::label('ideal'));
@@ -58,7 +59,7 @@ final class CheckoutTest extends TestCase
         yield 'one option' => [['MODULE_PAYMENT_ROUTABLE_METHODS' => 'card, paypal'], []];
         yield 'nothing ticked' => [['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose'], []];
         yield 'in display order' => [['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'trustly, card'], ['card', 'trustly']];
-        yield 'an unknown one is dropped' => [['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'crypto, klarna'], ['klarna']];
+        yield 'an unknown one is dropped' => [['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'bitcoin, klarna'], ['klarna']];
     }
 
     /**

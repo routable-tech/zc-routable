@@ -80,7 +80,7 @@ final class StatusSync
             return $this->letGo($order, $payment);
         }
 
-        $order->setMeta(OrderMeta::PAYMENT_STATUS, $payment->status->value);
+        $order->setMeta(OrderMeta::PAYMENT_STATUS, self::statusValue($payment));
         $order->setMeta(OrderMeta::LIVEMODE, $payment->livemode ? 'yes' : 'no');
         $order->save();
 
@@ -92,6 +92,8 @@ final class StatusSync
             $this->transition($order, $payment, $outcome);
         } elseif (Outcome::Action === $outcome && null !== ($voucher = Voucher::ofPayment($payment))) {
             $this->keepVoucher($order, $payment, $voucher);
+        } elseif (self::partlyPaid($payment) && !self::isPaid($order)) {
+            $this->keepPartly($order, $payment);
         }
 
         return $outcome;
@@ -131,6 +133,97 @@ final class StatusSync
         } finally {
             $this->locks->release($orderId, OrderLock::STATUS);
         }
+    }
+
+    /**
+     * Notes what a partly paid payment received and still lacks (the shopper never sees it), whenever that's new or
+     * changed, while the customer can pay the rest. An order failed meanwhile (its payment expired before the coins
+     * came) goes back to pending: it's waiting on them again. An earlier payment of the order changes nothing but the
+     * note. Under the status lock with the order read again, as {@see self::keepVoucher()}; when another request holds
+     * it, it's left for a retry ({@see self::settled()}).
+     */
+    private function keepPartly(Order $order, Payment $payment): void
+    {
+        $orderId = $order->id();
+        if (!$this->locks->acquire($orderId, self::STATUS_LOCK_TTL, OrderLock::STATUS)) {
+            $this->deferred = true;
+            $this->logger->info('Partly paid order left to the request already applying the order status.', self::context($order, $payment));
+
+            return;
+        }
+
+        try {
+            $latest = $this->orders->find($orderId) ?? $order;
+            $current = $order->meta(OrderMeta::PAYMENT_ID) === $payment->id;
+            if ($current && (self::isPaid($latest) || $latest->meta(OrderMeta::PAYMENT_ID) !== $payment->id)) {
+                return;
+            }
+            $received = self::rawInt($payment, 'amount_received');
+            $remaining = self::rawInt($payment, 'amount_remaining');
+            $seen = $payment->id . ':' . $received . '/' . $remaining;
+            $failed = $current && self::isFailed($latest);
+            if (!$failed && $latest->meta(OrderMeta::PARTLY_PAID) === $seen) {
+                return;
+            }
+            foreach ([$order, $latest] as $copy) {
+                $copy->setMeta(OrderMeta::PARTLY_PAID, $seen);
+                if ($current) {
+                    $copy->deleteMeta(OrderMeta::FAILED);
+                }
+            }
+            $latest->save();
+            $order->save();
+            $text = static fn (int $minor): string => Money::fromMinor($minor, $payment->currency) . ' ' . $payment->currency;
+            $note = !$current ? sprintf(
+                'Routable payment %1$s, replaced by another on this order, received %2$s of %3$s in crypto. Settle it with the customer.',
+                $payment->id,
+                $text($received),
+                $text($payment->amount),
+            ) : sprintf(
+                'Routable payment %1$s is partly paid: %2$s of %3$s received, %4$s remaining. The customer can pay the rest in crypto on the payment page for 3 days from the first coins; after that, settle it with them.',
+                $payment->id,
+                $text($received),
+                $text($payment->amount),
+                $text($remaining),
+            );
+            if ($failed) {
+                $latest->changeStatus($this->settings->statusId(Settings::PENDING_STATUS_ID), $note);
+            } else {
+                $latest->note($note);
+            }
+            $this->logger->info('Order partly paid in crypto.', self::context($order, $payment));
+        } finally {
+            $this->locks->release($orderId, OrderLock::STATUS);
+        }
+    }
+
+    /**
+     * Whether crypto worth less than the price arrived (`partially_paid`), read from the API's answer so an SDK from
+     * before the status knows it too.
+     */
+    private static function partlyPaid(Payment $payment): bool
+    {
+        return 'partially_paid' === ($payment->raw['status'] ?? null);
+    }
+
+    /**
+     * The payment's status as the API sent it: a status the SDK doesn't know is kept by name, not as `unknown`.
+     */
+    private static function statusValue(Payment $payment): string
+    {
+        $raw = $payment->raw['status'] ?? null;
+
+        return \is_string($raw) && '' !== $raw ? $raw : $payment->status->value;
+    }
+
+    /**
+     * An integer field of the API's answer the SDK may not know yet; 0 when it's missing.
+     */
+    private static function rawInt(Payment $payment, string $field): int
+    {
+        $v = $payment->raw[$field] ?? null;
+
+        return \is_int($v) ? $v : 0;
     }
 
     /**
@@ -549,7 +642,13 @@ final class StatusSync
      */
     private function applyEarlier(Order $order, Payment $payment, Outcome $outcome): Outcome
     {
-        if (Outcome::Approved !== $outcome || !in_array($payment->id, self::canceled($order), true)) {
+        $earlier = in_array($payment->id, self::canceled($order), true);
+        if ($earlier && self::partlyPaid($payment)) {
+            $this->keepPartly($order, $payment);
+
+            return $outcome;
+        }
+        if (Outcome::Approved !== $outcome || !$earlier) {
             $this->leftAlone = Outcome::Approved === $outcome ? 'not_this_order' : 'not_succeeded';
 
             return $outcome;

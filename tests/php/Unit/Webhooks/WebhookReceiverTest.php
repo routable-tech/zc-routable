@@ -145,6 +145,34 @@ final class WebhookReceiverTest extends TestCase
         $this->assertSame('evt_1', $paid->meta(OrderMeta::HANDLED_EVENTS));
     }
 
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function latePayments(): iterable
+    {
+        yield 'with its worth' => [['amount_received' => 4999], 'Routable payment pay_1 received 49.99 EUR after it was closed. This order is unchanged: ship it or refund the money with your payment provider.'];
+        yield 'worth unknown' => [['amount_received' => null], 'Routable payment pay_1 received money after it was closed. This order is unchanged: ship it or refund the money with your payment provider.'];
+    }
+
+    /**
+     * @param array<string, mixed> $late
+     */
+    #[DataProvider('latePayments')]
+    public function testMoneyThatCameLateIsNotedOnce(array $late, string $note): void
+    {
+        $this->api->json('GET /payments/pay_1', FakeApi::payment(['status' => 'requires_payment_method']));
+        $order = $this->tracked();
+        $status = $order->statusId();
+        $body = self::event('payment.late_payment', FakeApi::payment(['currency' => 'EUR', 'attempts' => [['late_payment' => $late + ['received_at' => '2026-12-10T10:00:00Z']]]]));
+
+        $this->deliver($body);
+        $this->assertSame(self::RECEIVED, $this->deliver($body));
+
+        $this->assertSame($status, $this->fresh($order)->statusId());
+        $this->assertSame([$note], $this->notes($this->fresh($order)));
+        $this->assertSame([], $this->notes($this->fresh($order), false));
+    }
+
     public function testAnEventDeliveredTwiceIsAppliedOnce(): void
     {
         $this->api->json('GET /payments/pay_1', FakeApi::payment(['status' => 'succeeded']));
