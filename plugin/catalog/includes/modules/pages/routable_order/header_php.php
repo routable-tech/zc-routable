@@ -43,6 +43,7 @@ switch ($routableStep) {
             }
             $routablePicked = $routableMethod;
             $_SESSION[routable::SESSION_METHOD] = $routableMethod;
+            $routableOrder->showPaymentMethod($routable->view()->orderTitle($routableMethod));
             $routableToken = is_string($_POST[CheckoutView::TOKEN_FIELD] ?? null) ? $_POST[CheckoutView::TOKEN_FIELD] : '';
             $routableResult = $routable->placeOrder()->pay($routableOrder->id(), $routableToken, $routableMethod);
         }

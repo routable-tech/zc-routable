@@ -19,6 +19,17 @@ final class OrderTest extends TestCase
         $this->db = new SqliteDatabase();
     }
 
+    public function testPayingAgainShowsTheMethodPickedNow(): void
+    {
+        [$id, $otherId] = [$this->db->addOrder(), $this->db->addOrder()];
+
+        (new Orders($this->db))->find($id)?->showPaymentMethod('Pay "fast"');
+
+        $title = fn (int $of): string => (string) $this->db->value('SELECT payment_method FROM orders WHERE orders_id = ?', [$of]);
+        $this->assertSame('Pay "fast"', $title($id));
+        $this->assertNotSame('Pay "fast"', $title($otherId));
+    }
+
     public function testReadsTheOrder(): void
     {
         $id = $this->db->addOrder(['order_total' => '20.00', 'currency' => 'GBP', 'currency_value' => '0.8500', 'customers_id' => 9]);

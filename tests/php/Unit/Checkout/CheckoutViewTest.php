@@ -73,11 +73,15 @@ final class CheckoutViewTest extends TestCase
     {
         $fields = $this->view(['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'ideal, card, nope'])->selection('routable', 'ideal', 'EUR')['fields'] ?? [];
 
-        $this->assertSame(['Card', 'iDEAL | Wero'], array_column($fields, 'title'));
-        $this->assertSame(['routable-method-card', 'routable-method-ideal'], array_column($fields, 'tag'));
-        $this->assertStringContainsString('name="routable_method" value="card" id="routable-method-card"', $fields[0]['field']);
-        $this->assertStringNotContainsString('" checked', $fields[0]['field']);
-        $this->assertStringContainsString('" checked', $fields[1]['field'], 'the one picked before');
+        $this->assertSame(['iDEAL | Wero', 'Card'], self::titles($fields));
+        $this->assertSame(['routable-method-ideal', 'routable-method-card'], array_column($fields, 'tag'));
+        $this->assertStringContainsString('name="routable_method" value="card" id="routable-method-card"', $fields[1]['field']);
+        $this->assertStringContainsString('" checked', $fields[0]['field'], 'the one picked before');
+        $this->assertStringNotContainsString('" checked', $fields[1]['field']);
+        foreach ($fields as $field) {
+            $this->assertStringContainsString('<img src="data:image/svg+xml;base64,', $field['title']);
+            $this->assertStringContainsString(' alt=""', $field['title'], 'its name is beside it');
+        }
         $this->assertStringContainsString("getElementById('pmt-routable')", $fields[1]['field']);
     }
 
@@ -110,10 +114,10 @@ final class CheckoutViewTest extends TestCase
      */
     public static function currencies(): iterable
     {
-        yield 'euros: Multibanco, not Kakao Pay' => ['EUR', ['Card', 'PayPal', 'Multibanco']];
-        yield 'won: Kakao Pay, not Multibanco' => ['KRW', ['Card', 'PayPal', 'Kakao Pay']];
-        yield 'dollars: neither' => ['USD', ['Card', 'PayPal']];
-        yield 'lower case' => ['eur', ['Card', 'PayPal', 'Multibanco']];
+        yield 'euros: Multibanco, not Kakao Pay' => ['EUR', ['PayPal', 'Multibanco', 'Card']];
+        yield 'won: Kakao Pay, not Multibanco' => ['KRW', ['PayPal', 'Kakao Pay', 'Card']];
+        yield 'dollars: neither' => ['USD', ['PayPal', 'Card']];
+        yield 'lower case' => ['eur', ['PayPal', 'Multibanco', 'Card']];
     }
 
     /**
@@ -124,7 +128,7 @@ final class CheckoutViewTest extends TestCase
     {
         $settings = ['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'card, paypal, kakao_pay, multibanco'];
 
-        $this->assertSame($want, array_column($this->view($settings)->selection('routable', '', $currency)['fields'] ?? [], 'title'));
+        $this->assertSame($want, self::titles($this->view($settings)->selection('routable', '', $currency)['fields'] ?? []));
     }
 
     /**
@@ -148,6 +152,55 @@ final class CheckoutViewTest extends TestCase
         $settings = ['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'card, kakao_pay, multibanco'];
 
         $this->assertSame($want, $this->view($settings)->method(['routable_method' => $method], $currency));
+    }
+
+    private const CHOOSE = ['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose'];
+
+    /**
+     * @param list<array{title: string, field: string, tag: string}> $fields
+     * @return list<string>
+     */
+    private static function titles(array $fields): array
+    {
+        return array_map(static fn (array $field): string => trim(strip_tags($field['title'])), $fields);
+    }
+
+    public function testAMethodShowsTheShopsLabelEscaped(): void
+    {
+        $view = $this->view(self::CHOOSE + ['MODULE_PAYMENT_ROUTABLE_METHODS' => 'paypal, card', 'MODULE_PAYMENT_ROUTABLE_METHOD_LABEL_PAYPAL' => 'Pay <b>fast</b>']);
+        $fields = $view->selection('routable', '', 'EUR')['fields'] ?? [];
+
+        $this->assertStringEndsWith(' Pay &lt;b&gt;fast&lt;/b&gt;', $fields[0]['title']);
+        $this->assertSame(['title' => 'Pay &lt;b&gt;fast&lt;/b&gt;'], $view->confirmation('paypal'));
+        $this->assertSame('Pay <b>fast</b>', $view->orderTitle('paypal'), 'plain: Zen Cart escapes it');
+        $this->assertSame($view->title(), $view->orderTitle(''));
+    }
+
+    public function testExactlyOneMethodIsTickedAtFirst(): void
+    {
+        $fields = $this->view(self::CHOOSE + ['MODULE_PAYMENT_ROUTABLE_METHODS' => 'paypal, klarna, card'])->selection('routable', '', 'EUR')['fields'] ?? [];
+
+        $this->assertSame([false, false, true], array_map(static fn (array $f): bool => str_contains($f['field'], '" checked'), $fields));
+    }
+
+    public function testNoneTickedIsOneOption(): void
+    {
+        $view = $this->view(self::CHOOSE + ['MODULE_PAYMENT_ROUTABLE_METHODS' => '--none--', 'MODULE_PAYMENT_ROUTABLE_INTEGRATION' => 'inline']);
+
+        $this->assertArrayNotHasKey('fields', $view->selection('routable', '', 'EUR'));
+        $this->assertSame('', $view->method([], 'EUR'));
+        $this->assertTrue($view->hasCardFields(''));
+        $this->assertTrue($view->offersCardFields());
+    }
+
+    /** An order's pay page still opens when no ticked method takes its currency: the payment page offers what it can. */
+    public function testNoMethodInTheCurrencyGoesToThePaymentPage(): void
+    {
+        $view = $this->view(self::CHOOSE + ['MODULE_PAYMENT_ROUTABLE_METHODS' => 'multibanco', 'MODULE_PAYMENT_ROUTABLE_INTEGRATION' => 'inline']);
+
+        $this->assertSame('', $view->method([], 'USD'));
+        $this->assertFalse($view->hasCardFields(''), 'card is not one of its methods');
+        $this->assertFalse($view->offersCardFields());
     }
 
     // Card fields.

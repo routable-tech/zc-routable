@@ -199,6 +199,14 @@ final class Order
     }
 
     /**
+     * The payment method the order shows, when the shopper pays again with another.
+     */
+    public function showPaymentMethod(string $title): void
+    {
+        $this->db->execute('UPDATE ' . $this->db->table('orders') . ' SET payment_method = ? WHERE orders_id = ?', [$title, $this->id()]);
+    }
+
+    /**
      * Adds a history note the shopper never sees.
      */
     public function note(string $text): void

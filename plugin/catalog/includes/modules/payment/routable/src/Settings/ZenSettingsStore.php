@@ -29,7 +29,7 @@ final class ZenSettingsStore implements SettingsStore
             'SELECT configuration_key, configuration_value FROM ' . $this->db->table('configuration') . ' WHERE configuration_key LIKE ? OR configuration_key LIKE ?',
             [Settings::MODULE_PREFIX . '%', Settings::PLUGIN_PREFIX . '%']
         );
-        $known = array_merge(Settings::moduleKeys(), Settings::pluginKeys());
+        $known = array_merge(Settings::moduleKeys(), Settings::methodLabelKeys(), Settings::pluginKeys());
         $values = [];
         foreach ($rows as $row) {
             $key = (string) $row['configuration_key'];

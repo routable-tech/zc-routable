@@ -76,7 +76,7 @@ final class Method
     }
 
     /**
-     * The definitions, in display order. Multibanco: Stripe's voucher can be paid for 7 days and a payment made at
+     * The definitions, in display order, card last. Multibanco: Stripe's voucher can be paid for 7 days and a payment made at
      * the end can take 4 more to arrive; Airwallex's page lasts 7 days. So 11.
      *
      * @return list<self>
@@ -84,7 +84,6 @@ final class Method
     private static function definitions(): array
     {
         return [
-            new self(CheckoutMethods::CARD, 'Card'),
             new self('paypal', 'PayPal'),
             new self('klarna', 'Klarna'),
             new self('afterpay', 'Afterpay / Clearpay'),
@@ -98,6 +97,7 @@ final class Method
             new self('trustly', 'Trustly'),
             new self('multibanco', 'Multibanco', ['EUR'], 11),
             new self('crypto', 'Crypto'),
+            new self(CheckoutMethods::CARD, 'Card'),
         ];
     }
 }

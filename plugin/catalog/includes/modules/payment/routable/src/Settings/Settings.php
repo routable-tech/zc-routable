@@ -33,6 +33,8 @@ final class Settings
     public const INTEGRATION = 'INTEGRATION';
     public const CHECKOUT_METHODS = 'CHECKOUT_METHODS';
     public const METHODS = 'METHODS';
+    /** A method's label at checkout ({@see self::methodLabel()}): one option each, edited with METHODS' tick boxes. */
+    private const METHOD_LABEL_PREFIX = 'METHOD_LABEL_';
     public const CHECKOUT_LANGUAGE = 'CHECKOUT_LANGUAGE';
     public const SEND_ITEMS = 'SEND_ITEMS';
     public const APPEARANCE_THEME = 'APPEARANCE_THEME';
@@ -167,7 +169,7 @@ final class Settings
      */
     public static function names(): array
     {
-        return array_merge(array_keys(self::MODULE_DEFAULTS), array_keys(self::PLUGIN_DEFAULTS));
+        return array_merge(array_keys(self::MODULE_DEFAULTS), self::methodLabels(), array_keys(self::PLUGIN_DEFAULTS));
     }
 
     /**
@@ -177,7 +179,7 @@ final class Settings
      */
     public static function configKey(string $name): string
     {
-        if (array_key_exists($name, self::MODULE_DEFAULTS)) {
+        if (array_key_exists($name, self::MODULE_DEFAULTS) || in_array($name, self::methodLabels(), true)) {
             return self::MODULE_PREFIX . $name;
         }
         if (array_key_exists($name, self::PLUGIN_DEFAULTS)) {
@@ -198,6 +200,35 @@ final class Settings
     }
 
     /**
+     * The setting holding a method's label at checkout, '' for the method's own name.
+     */
+    public static function methodLabel(string $id): string
+    {
+        return self::METHOD_LABEL_PREFIX . strtoupper($id);
+    }
+
+    /**
+     * Every method's label setting.
+     *
+     * @return list<string>
+     */
+    public static function methodLabels(): array
+    {
+        return array_map(self::methodLabel(...), array_keys(Method::all()));
+    }
+
+    /**
+     * The labels' configuration keys. They're the module's, but not among {@see self::moduleKeys()}: the methods'
+     * tick boxes show them.
+     *
+     * @return list<string>
+     */
+    public static function methodLabelKeys(): array
+    {
+        return array_map(static fn (string $name): string => self::MODULE_PREFIX . $name, self::methodLabels());
+    }
+
+    /**
      * The connection's configuration keys.
      *
      * @return list<string>
@@ -214,7 +245,7 @@ final class Settings
     {
         self::configKey($name);
 
-        return self::MODULE_DEFAULTS[$name] ?? self::PLUGIN_DEFAULTS[$name];
+        return self::MODULE_DEFAULTS[$name] ?? self::PLUGIN_DEFAULTS[$name] ?? '';
     }
 
     /**

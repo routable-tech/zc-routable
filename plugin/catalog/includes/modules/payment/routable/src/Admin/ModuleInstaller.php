@@ -18,6 +18,8 @@ use Routable\ZenCart\Settings\Settings;
  * in every language unless the store has one of that name; paid is Zen Cart's "Processing" (2). It also makes the
  * plugin's tables if they're missing.
  *
+ * Upgrade adds the options a newer version has that aren't shown on their own (the methods' labels).
+ *
  * Remove takes the options only: the connection (its keys and webhook), the statuses orders have, the orders and the
  * plugin's tables stay; uninstalling the plugin takes the connection.
  */
@@ -41,7 +43,7 @@ final class ModuleInstaller
         Settings::LOGO_POSITION => ['Logo position', ''],
         Settings::INTEGRATION => ['Payment form', 'Redirect: the payment page. Inline: card fields in the checkout (Pro accounts; Lite accounts always redirect).'],
         Settings::CHECKOUT_METHODS => ['Payment methods at checkout', ''],
-        Settings::METHODS => ['Methods to show', "Tick only methods your account has set up: a method that isn't can't be paid with."],
+        Settings::METHODS => ['Methods to show', "Tick only methods your account has set up: a method that isn't can't be paid with. Name each as you like, or leave it blank for its own name. Card is always last."],
         Settings::CHECKOUT_LANGUAGE => ['Checkout language', 'The payment page and card fields language.'],
         Settings::SEND_ITEMS => ['Order lines', 'Send the order lines with the payment.'],
         Settings::APPEARANCE_THEME => ['Card fields theme', 'Inline only.'],
@@ -107,6 +109,10 @@ final class ModuleInstaller
             ];
         }
 
+        foreach (Settings::methodLabels() as $name) {
+            $rows[] = self::labelRow($name, ++$order);
+        }
+
         return $rows;
     }
 
@@ -122,6 +128,38 @@ final class ModuleInstaller
         foreach (self::rows($statuses) as $row) {
             $this->db->insertIgnore('configuration', array_filter($row, static fn ($value): bool => null !== $value));
         }
+    }
+
+    /**
+     * Adds what this version's module has and an installed one hasn't: the methods' labels. Nothing saved changes.
+     */
+    public function upgrade(): void
+    {
+        $installed = $this->db->select('SELECT configuration_id FROM ' . $this->db->table('configuration') . ' WHERE configuration_key = ?', [Settings::configKey(Settings::STATUS)]);
+        if ([] === $installed) {
+            return;
+        }
+        $order = count(Settings::MODULE_DEFAULTS);
+        foreach (Settings::methodLabels() as $name) {
+            $this->db->insertIgnore('configuration', array_filter(self::labelRow($name, ++$order), static fn ($value): bool => null !== $value));
+        }
+    }
+
+    /**
+     * @return array{configuration_title: string, configuration_key: string, configuration_value: string, configuration_description: string, configuration_group_id: int, sort_order: int, set_function: ?string, use_function: ?string}
+     */
+    private static function labelRow(string $name, int $order): array
+    {
+        return [
+            'configuration_title' => 'Method label',
+            'configuration_key' => Settings::configKey($name),
+            'configuration_value' => '',
+            'configuration_description' => '',
+            'configuration_group_id' => self::HIDDEN_GROUP,
+            'sort_order' => $order,
+            'set_function' => null,
+            'use_function' => null,
+        ];
     }
 
     public function remove(): void

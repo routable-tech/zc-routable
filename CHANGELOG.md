@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.3 — 2026-12-10
+
+- Methods to show: each method has a tick box, its logo and a box for your own name for it. Blank keeps its own name.
+- At checkout and on the order's pay page, the methods show their logos, card is last, and one is always picked already:
+  card, or the first when card isn't shown.
+- The order and its emails show the method the customer picked.
+- With no method ticked, the payment page offers every way to pay, where the checkout used to stop the customer.
+- When none of your ticked methods takes the order's currency, the module isn't offered.
+
 ## v0.1.2 — 2026-12-10
 
 - Crypto as a method on its own, with its logo, and among the payment logos.

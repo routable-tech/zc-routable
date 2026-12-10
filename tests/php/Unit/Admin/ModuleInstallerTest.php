@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Routable\ZenCart\Admin\ModuleInstaller;
 use Routable\ZenCart\Admin\Pickers;
 use Routable\ZenCart\Db\Schema;
+use Routable\ZenCart\Settings\CheckoutMethods;
 use Routable\ZenCart\Settings\Settings;
 use Routable\ZenCart\Settings\ZenSettingsStore;
 use Routable\ZenCart\Tests\Fakes\SqliteDatabase;
@@ -55,7 +56,7 @@ final class ModuleInstallerTest extends TestCase
         $this->installer()->install();
 
         $rows = $this->rows();
-        $this->assertSame(Settings::moduleKeys(), array_keys($rows), 'every option, in the order Settings lists them');
+        $this->assertSame(array_merge(Settings::moduleKeys(), Settings::methodLabelKeys()), array_keys($rows), 'every option, in the order Settings lists them, then the methods\' labels');
         foreach (Settings::MODULE_DEFAULTS as $name => $default) {
             $row = $rows[Settings::configKey($name)];
             $this->assertSame('6', $row['configuration_group_id'], $name);
@@ -184,6 +185,59 @@ final class ModuleInstallerTest extends TestCase
         $this->assertStringContainsString('value="ideal" checked> iDEAL | Wero</label>', $html);
         $this->assertStringContainsString('value="paypal"> PayPal</label>', $html);
         $this->assertStringEndsWith('<input type="hidden" name="configuration[MODULE_PAYMENT_ROUTABLE_METHODS][]" value="--none--">', $html);
+    }
+
+    public function testTheMethodsPickerHasATickALogoAndALabelForEach(): void
+    {
+        $settings = new Settings(['MODULE_PAYMENT_ROUTABLE_METHOD_LABEL_PAYPAL' => 'Pay "fast"']);
+        $html = Pickers::methods($settings, 'card, paypal', 'MODULE_PAYMENT_ROUTABLE_METHODS');
+
+        foreach (CheckoutMethods::ids() as $id) {
+            $this->assertStringContainsString('name="configuration[MODULE_PAYMENT_ROUTABLE_METHODS][]" value="' . $id . '"', $html);
+            $this->assertStringContainsString('name="configuration[MODULE_PAYMENT_ROUTABLE_METHOD_LABEL_' . strtoupper($id) . ']"', $html);
+        }
+        $this->assertSame(count(CheckoutMethods::ids()), substr_count($html, '<img '));
+        $this->assertSame(2, substr_count($html, ' checked>'));
+        $this->assertStringContainsString('value="Pay &quot;fast&quot;"', $html);
+        $this->assertStringContainsString('placeholder="Klarna"', $html);
+        $this->assertStringEndsWith('<input type="hidden" name="configuration[MODULE_PAYMENT_ROUTABLE_METHODS][]" value="--none--">', $html);
+    }
+
+    /** What the picker posts, saved as Zen Cart saves it, is what the checkout reads. */
+    public function testALabelIsSavedAndRead(): void
+    {
+        $this->installer()->install();
+        $this->db->execute("UPDATE configuration SET configuration_value = 'Pay later' WHERE configuration_key = 'MODULE_PAYMENT_ROUTABLE_METHOD_LABEL_KLARNA'");
+
+        $this->assertSame('Pay later', CheckoutMethods::shownAs(Settings::load(new ZenSettingsStore($this->db)), 'klarna'));
+    }
+
+    public function testUpgradingAnInstalledModuleAddsTheLabelsAndKeepsEverything(): void
+    {
+        $this->installer()->install();
+        $this->db->execute("DELETE FROM configuration WHERE configuration_key LIKE '%METHOD_LABEL%' AND configuration_key NOT LIKE '%KLARNA'");
+        $this->db->execute("UPDATE configuration SET configuration_value = 'mine' WHERE configuration_key IN ('MODULE_PAYMENT_ROUTABLE_TITLE', 'MODULE_PAYMENT_ROUTABLE_METHOD_LABEL_KLARNA')");
+
+        $this->installer()->upgrade();
+        $this->installer()->upgrade();
+
+        $rows = $this->rows();
+        $this->assertCount(count(Settings::moduleKeys()) + count(Settings::methodLabelKeys()), $rows);
+        $this->assertSame('mine', $rows['MODULE_PAYMENT_ROUTABLE_TITLE']['configuration_value']);
+        $this->assertSame('mine', $rows['MODULE_PAYMENT_ROUTABLE_METHOD_LABEL_KLARNA']['configuration_value']);
+        $this->assertSame('', $rows['MODULE_PAYMENT_ROUTABLE_METHOD_LABEL_CARD']['configuration_value']);
+    }
+
+    public function testUpgradingWithoutTheModuleAddsNothing(): void
+    {
+        $this->installer()->upgrade();
+
+        $this->assertSame([], $this->rows());
+    }
+
+    public function testTheLabelsAreNotListedAsOptionsOfTheirOwn(): void
+    {
+        $this->assertSame([], array_intersect(Settings::moduleKeys(), Settings::methodLabelKeys()));
     }
 
     public function testPickersEscapeWhatTheyShow(): void

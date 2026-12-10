@@ -15,7 +15,7 @@ message, page and logo is neutral.
 
 ## Install
 
-1. Unzip `Routable-v0.1.2.zip` into the store's `zc_plugins/` folder (it makes `zc_plugins/Routable/v0.1.2/`).
+1. Unzip `Routable-v0.1.3.zip` into the store's `zc_plugins/` folder (it makes `zc_plugins/Routable/v0.1.3/`).
 2. Admin → Modules → Plugin Manager → Routable Payments → Install.
 3. Admin → Modules → Payment → Routable → Install. This adds the order statuses "Awaiting payment", "Payment failed"
    and "Refunded" (or uses ones you have with those names) and copies `routable_webhook.php` into the store's folder.
@@ -51,7 +51,8 @@ for that order's own total.
 | Checkout label, Description | What shoppers see. |
 | Payment logos, Logo position | Card and method logos beside the label. |
 | Payment form | Redirect (payment page) or Inline (card fields; Pro). |
-| Payment methods at checkout | One option (the payment page offers every way to pay), or choose methods, each shown under the label and only in a currency it takes (Kakao Pay KRW, Multibanco EUR). |
+| Payment methods at checkout | One option (the payment page offers every way to pay), or the methods you tick, each with its logo under the label and shown only in a currency it takes (Kakao Pay KRW, Multibanco EUR). Card is always last. The method picked is the one paid with. |
+| Methods to show | Tick boxes. Name each method as you like, or leave it blank for its own name. With none ticked, the payment page offers every way to pay. |
 | Checkout language | The payment page's and card fields' language, or the shopper's store language. |
 | Order lines | Send the order's lines with the payment (only when they add up to the total exactly). |
 | Card fields theme and colours | Inline only. |
@@ -86,8 +87,8 @@ composer install          # also copies the PHP SDK into vendor-prefixed/ under 
 composer check            # PSR-12, PHPStan level 8, PHPUnit
 node --test tests/js/*.test.js
 tools/build-zip.sh        # dist/Routable-<version>.zip
-php tools/zip-check.php dist/Routable-v0.1.2.zip  # only the runtime files, all there, the SDK prefixed
-tools/zc-check.sh dist/Routable-v0.1.2.zip latest # lint it inside a real Zen Cart release (or a tag, like v2.2.1)
+php tools/zip-check.php dist/Routable-v0.1.3.zip  # only the runtime files, all there, the SDK prefixed
+tools/zc-check.sh dist/Routable-v0.1.3.zip latest # lint it inside a real Zen Cart release (or a tag, like v2.2.1)
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of that on every push to master and every pull request: the PHP tests on PHP

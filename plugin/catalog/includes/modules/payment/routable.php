@@ -24,6 +24,7 @@ use Routable\ZenCart\Payments\OrderMeta;
 use Routable\ZenCart\Payments\PaymentProcessor;
 use Routable\ZenCart\Payments\RefundException;
 use Routable\ZenCart\Services;
+use Routable\ZenCart\Settings\CheckoutMethods;
 use Routable\ZenCart\Settings\Settings;
 use Routable\ZenCart\Support\Text;
 
@@ -75,13 +76,18 @@ class routable extends base
     }
 
     /**
-     * Off outside the module's zone (by the billing address).
+     * Off when no method ticked for checkout is paid in the order's currency, and outside the module's zone (by the
+     * billing address).
      */
     public function update_status(): void
     {
         global $order, $db;
 
-        $zone = (int) Services::forStore()->settings()->get(Settings::ZONE);
+        $settings = Services::forStore()->settings();
+        if (IS_ADMIN_FLAG !== true && !CheckoutMethods::atCheckout($settings, self::checkoutCurrency())) {
+            $this->enabled = false;
+        }
+        $zone = (int) $settings->get(Settings::ZONE);
         if (!$this->enabled || $zone < 1 || !isset($order->billing['country']['id'])) {
             return;
         }
@@ -154,7 +160,7 @@ class routable extends base
      */
     public function before_process(): void
     {
-        global $messageStack;
+        global $messageStack, $order;
 
         $view = Services::forStore()->view();
         $method = $view->method([CheckoutView::METHOD_FIELD => $this->pickedMethod()], self::checkoutCurrency());
@@ -163,6 +169,11 @@ class routable extends base
             zen_redirect(zen_href_link(FILENAME_CHECKOUT_PAYMENT, '', 'SSL', true, false));
         }
         $this->method = $method;
+        // The order, its emails and its pages show the method picked.
+        $this->title = $view->orderTitle($method);
+        if (is_object($order) && $this->code === ($order->info['payment_module_code'] ?? '')) {
+            $order->info['payment_method'] = $this->title;
+        }
         $this->cardToken = '';
         if ($view->hasCardFields($method)) {
             $token = $_POST[CheckoutView::TOKEN_FIELD] ?? '';
@@ -311,11 +322,11 @@ class routable extends base
     }
 
     /**
-     * Zen Cart's picker for a list option: tick boxes by label.
+     * Zen Cart's picker for a list option: tick boxes by label, the methods' with their labels at checkout.
      */
     public static function pickMany(string $name, string $value, string $key = ''): string
     {
-        return Pickers::many($name, $value, $key);
+        return Settings::METHODS === $name ? Pickers::methods(Services::forStore()->settings(), $value, $key) : Pickers::many($name, $value, $key);
     }
 
     private function pickedMethod(): string

@@ -19,7 +19,7 @@ use Routable\ZenCart\Support\Text;
 /**
  * - {@see self::title()}: the merchant's label, plain (Zen Cart saves it with the order and puts it in emails).
  * - {@see self::selection()}: Zen Cart's payment choice: the label with its logos, the description, and with "Choose
- *   methods" a radio for each ticked method ({@see self::METHOD_FIELD}) that picks the module too.
+ *   methods" a radio for each ticked method, with its logo ({@see self::METHOD_FIELD}), that picks the module too.
  * - {@see self::confirmation()} / {@see self::processButton()}: on the confirmation page, the card fields and the
  *   hidden field their token goes in ({@see self::TOKEN_FIELD}), or the picked method's name.
  * - {@see self::cardFieldsHtml()}: the card fields' box, their options (`window.routableCheckout`: the public key,
@@ -52,6 +52,14 @@ final class CheckoutView
     }
 
     /**
+     * The payment method the order shows, plain: the picked method's label, else the module's.
+     */
+    public function orderTitle(string $method): string
+    {
+        return '' === $method ? $this->title() : CheckoutMethods::shownAs($this->settings, $method);
+    }
+
+    /**
      * Zen Cart's `selection()` answer.
      *
      * @param string $picked   The method picked before, to tick again.
@@ -74,12 +82,14 @@ final class CheckoutView
         }
 
         $fields = [];
-        foreach (CheckoutMethods::offered($this->settings, $currency) as $id) {
+        $offered = CheckoutMethods::offered($this->settings, $currency);
+        $ticked = CheckoutMethods::preselected($offered, $picked);
+        foreach ($offered as $id) {
             $tag = 'routable-method-' . $id;
             $fields[] = [
-                'title' => self::e(CheckoutMethods::label($id)),
+                'title' => PaymentLogos::img($id, '') . ' ' . self::e(CheckoutMethods::shownAs($this->settings, $id)),
                 'field' => '<input type="radio" name="' . self::METHOD_FIELD . '" value="' . self::e($id) . '" id="' . self::e($tag) . '"'
-                    . ($id === $picked ? ' checked' : '')
+                    . ($id === $ticked ? ' checked' : '')
                     . " onclick=\"var p=document.getElementById('pmt-" . self::e($code) . "');if(p){p.checked=true;}\">",
                 'tag' => $tag,
             ];
@@ -92,14 +102,14 @@ final class CheckoutView
     }
 
     /**
-     * The picked method: '' when there's none to pick, null when one must be and the post has none of the ticked ones
-     * paid in the order's currency.
+     * The picked method: '' when there's none to pick (the payment page offers its own), null when one must be and the
+     * post has none of the ticked ones paid in the order's currency.
      *
      * @param array<string, mixed> $post
      */
     public function method(array $post, string $currency): ?string
     {
-        if (!CheckoutMethods::choosing($this->settings)) {
+        if ([] === CheckoutMethods::offered($this->settings, $currency)) {
             return '';
         }
         $method = $post[self::METHOD_FIELD] ?? null;
@@ -115,7 +125,7 @@ final class CheckoutView
         return 'inline' === $this->settings->integration()
             && '' !== $this->settings->publicKey()
             && '' !== Endpoint::elementsScript($this->settings->endpoint())
-            && ('' === $method || CheckoutMethods::CARD === $method);
+            && CheckoutMethods::isCards($this->settings, $method);
     }
 
     /**
@@ -139,7 +149,7 @@ final class CheckoutView
             return ['title' => '', 'fields' => [['title' => '', 'field' => $this->cardFieldsHtml('#checkout_confirmation')]]];
         }
         if ('' !== $method) {
-            return ['title' => self::e(CheckoutMethods::label($method))];
+            return ['title' => self::e(CheckoutMethods::shownAs($this->settings, $method))];
         }
 
         return [];

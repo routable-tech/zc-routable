@@ -13,6 +13,7 @@ use Routable\ZenCart\Api\NotConnectedException;
 use Routable\ZenCart\Checkout\Urls;
 use Routable\ZenCart\Orders\Order;
 use Routable\ZenCart\Settings\CheckoutLanguage;
+use Routable\ZenCart\Settings\CheckoutMethods;
 use Routable\ZenCart\Settings\Settings;
 use Routable\ZenCart\Support\LogContext;
 use Routable\ZenCart\Support\Logger;
@@ -132,7 +133,7 @@ final class PaymentProcessor
 
             throw new PaymentException(self::notStarted());
         }
-        $inline = 'inline' === $this->settings->integration() && ('' === $method || 'card' === $method);
+        $inline = 'inline' === $this->settings->integration() && CheckoutMethods::isCards($this->settings, $method);
         if ($inline && 1 !== preg_match(self::TOKEN_PATTERN, $cardToken)) {
             throw new PaymentException(self::cardAgain());
         }

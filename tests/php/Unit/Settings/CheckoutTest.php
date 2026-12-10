@@ -29,7 +29,7 @@ final class CheckoutTest extends TestCase
     public function testTheMethodsInDisplayOrder(): void
     {
         $this->assertSame(
-            ['card', 'paypal', 'klarna', 'afterpay', 'affirm', 'amazon_pay', 'cashapp', 'kakao_pay', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco', 'crypto'],
+            ['paypal', 'klarna', 'afterpay', 'affirm', 'amazon_pay', 'cashapp', 'kakao_pay', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco', 'crypto', 'card'],
             CheckoutMethods::ids(),
         );
         $this->assertSame('Kakao Pay', CheckoutMethods::label('kakao_pay'));
@@ -58,7 +58,7 @@ final class CheckoutTest extends TestCase
     {
         yield 'one option' => [['MODULE_PAYMENT_ROUTABLE_METHODS' => 'card, paypal'], []];
         yield 'nothing ticked' => [['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose'], []];
-        yield 'in display order' => [['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'trustly, card'], ['card', 'trustly']];
+        yield 'in display order' => [['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'trustly, card'], ['trustly', 'card']];
         yield 'an unknown one is dropped' => [['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'bitcoin, klarna'], ['klarna']];
     }
 
@@ -77,9 +77,9 @@ final class CheckoutTest extends TestCase
      */
     public static function offered(): iterable
     {
-        yield 'euros' => ['EUR', ['card', 'ideal', 'multibanco']];
-        yield 'won' => ['KRW', ['card', 'kakao_pay', 'ideal']];
-        yield 'dollars' => ['USD', ['card', 'ideal']];
+        yield 'euros' => ['EUR', ['ideal', 'multibanco', 'card']];
+        yield 'won' => ['KRW', ['kakao_pay', 'ideal', 'card']];
+        yield 'dollars' => ['USD', ['ideal', 'card']];
     }
 
     /**
@@ -94,6 +94,67 @@ final class CheckoutTest extends TestCase
         foreach (['card', 'ideal', 'kakao_pay', 'multibanco'] as $id) {
             $this->assertSame(in_array($id, $want, true), CheckoutMethods::isOffered($settings, $id, $currency), $id);
         }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function labels(): iterable
+    {
+        yield 'the shop\'s' => [' Pay with PayPal ', 'Pay with PayPal'];
+        yield 'none' => ['', 'PayPal'];
+        yield 'blank' => ['  ', 'PayPal'];
+        yield 'kept as typed, escaped where shown' => ['<b>x</b>', '<b>x</b>'];
+        yield 'cut to fit' => [str_repeat('é', 90), str_repeat('é', 60)];
+    }
+
+    #[DataProvider('labels')]
+    public function testAMethodIsShownAsTheShopNamedIt(string $label, string $want): void
+    {
+        $settings = self::settings(['MODULE_PAYMENT_ROUTABLE_METHOD_LABEL_PAYPAL' => $label]);
+
+        $this->assertSame($want, CheckoutMethods::shownAs($settings, 'paypal'));
+        $this->assertSame('Klarna', CheckoutMethods::shownAs($settings, 'klarna'), 'each has its own');
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, bool}>
+     */
+    public static function atCheckout(): iterable
+    {
+        yield 'not listing methods' => ['one', 'multibanco', 'USD', true];
+        yield 'none ticked: as not listing them' => ['choose', '--none--', 'USD', true];
+        yield 'one paid in the currency' => ['choose', 'multibanco', 'EUR', true];
+        yield 'none paid in the currency: nothing to pick' => ['choose', 'multibanco', 'USD', false];
+    }
+
+    #[DataProvider('atCheckout')]
+    public function testTheModuleIsHiddenWhenNoMethodCanBePaid(string $mode, string $methods, string $currency, bool $want): void
+    {
+        $settings = self::settings(['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => $mode, 'MODULE_PAYMENT_ROUTABLE_METHODS' => $methods]);
+
+        $this->assertSame($want, CheckoutMethods::atCheckout($settings, $currency));
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, string, string}>
+     */
+    public static function preselected(): iterable
+    {
+        yield 'the one picked before' => [['paypal', 'card'], 'paypal', 'paypal'];
+        yield 'card' => [['paypal', 'card'], '', 'card'];
+        yield 'card, when the one before isn\'t offered now' => [['paypal', 'card'], 'multibanco', 'card'];
+        yield 'the first without card' => [['paypal', 'klarna'], '', 'paypal'];
+        yield 'none' => [[], 'paypal', ''];
+    }
+
+    /**
+     * @param list<string> $offered
+     */
+    #[DataProvider('preselected')]
+    public function testOneMethodIsAlwaysTicked(array $offered, string $picked, string $want): void
+    {
+        $this->assertSame($want, CheckoutMethods::preselected($offered, $picked));
     }
 
     public function testTheMethodsAreTheDefinitions(): void
@@ -165,9 +226,8 @@ final class CheckoutTest extends TestCase
             $this->assertNotSame('', PaymentLogos::label($id), $id);
         }
         foreach (CheckoutMethods::ids() as $id) {
-            if ('card' !== $id) {
-                $this->assertFileExists(PaymentLogos::file($id), $id);
-            }
+            $this->assertFileExists(PaymentLogos::file($id), $id);
+            $this->assertNotSame('', PaymentLogos::img($id, ''), $id);
         }
     }
 

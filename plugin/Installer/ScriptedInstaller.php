@@ -6,14 +6,16 @@
  * Install: needs Zen Cart 2.2.0+ (its webhook mode) and PHP 8.2+; makes the plugin's tables and the admin's
  * Modules → Routable connection page. The payment module itself is installed in Modules → Payment, as any.
  *
- * Upgrade: makes any new table and adds the events this version acts on to the saved webhook.
+ * Upgrade: makes any new table, adds the installed module's new options and adds the events this version acts on to the saved webhook.
  *
  * Uninstall: removes the payment module if it's installed (its options, the webhook at Routable and the webhook file),
  * the connection's settings (keys included) and the admin page. The plugin's tables stay: they hold the orders'
  * payment records, which are kept.
  */
 
+use Routable\ZenCart\Admin\ModuleInstaller;
 use Routable\ZenCart\Db\Schema;
+use Routable\ZenCart\Db\ZenDatabase;
 use Routable\ZenCart\Services;
 use Routable\ZenCart\Settings\Settings;
 use Zencart\PluginSupport\ScriptedInstaller as ScriptedInstallBase;
@@ -53,6 +55,11 @@ class ScriptedInstaller extends ScriptedInstallBase
         $this->load();
         foreach (Schema::tables('mysql', DB_PREFIX) as $sql) {
             $this->executeInstallerSql($sql);
+        }
+        global $db;
+        try {
+            (new ModuleInstaller(new ZenDatabase($db, DB_PREFIX)))->upgrade();
+        } catch (\Throwable) {
         }
         try {
             // The webhook hears the events this version acts on. Opening the connection page does it too.

@@ -359,6 +359,16 @@ final class PaymentProcessorTest extends TestCase
         $this->assertSame('klarna', $this->lastBody()['payment_method']);
     }
 
+    /** Methods are listed and none takes the currency: no card fields were shown, so none are asked for. */
+    public function testListedMethodsWithNoneToPickGoToThePaymentPage(): void
+    {
+        $this->api->json('POST /payments', self::hosted(), 201);
+        $settings = self::inline() + ['MODULE_PAYMENT_ROUTABLE_CHECKOUT_METHODS' => 'choose', 'MODULE_PAYMENT_ROUTABLE_METHODS' => 'kakao_pay'];
+
+        $this->assertSame(self::CHECKOUT_URL, $this->processor($settings)->process($this->order()));
+        $this->assertArrayNotHasKey('payment_method', $this->lastBody());
+    }
+
     public function testAnotherMethodPickedSinceMakesANewPayment(): void
     {
         $this->api->json('GET /payments/pay_1', FakeApi::payment());

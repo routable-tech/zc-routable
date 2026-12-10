@@ -44,7 +44,7 @@ final class PaymentLogos
     ];
 
     /** Logos of methods that aren't a choice above. */
-    private const METHOD_ONLY = ['paypal' => 'PayPal'];
+    private const METHOD_ONLY = ['paypal' => 'PayPal', 'card' => 'Card'];
 
     private function __construct()
     {
@@ -90,8 +90,10 @@ final class PaymentLogos
 
     /**
      * An `<img>` of a logo, inline, or '' when its file is missing.
+     *
+     * @param string|null $alt Its alt text: null for its label, '' where its name is beside it.
      */
-    public static function img(string $id): string
+    public static function img(string $id, ?string $alt = null): string
     {
         $file = self::file($id);
         $svg = is_file($file) ? file_get_contents($file) : false;
@@ -99,7 +101,7 @@ final class PaymentLogos
             return '';
         }
 
-        return '<img src="data:image/svg+xml;base64,' . base64_encode($svg) . '" alt="' . htmlspecialchars(self::label($id), ENT_QUOTES, 'UTF-8')
+        return '<img src="data:image/svg+xml;base64,' . base64_encode($svg) . '" alt="' . htmlspecialchars($alt ?? self::label($id), ENT_QUOTES, 'UTF-8')
             . '" height="24" style="height:24px;width:auto;vertical-align:middle;margin:0 2px">';
     }
 }

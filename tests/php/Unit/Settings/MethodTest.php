@@ -25,7 +25,7 @@ final class MethodTest extends TestCase
     public function testEveryMethodInDisplayOrder(): void
     {
         $this->assertSame(
-            ['card', 'paypal', 'klarna', 'afterpay', 'affirm', 'amazon_pay', 'cashapp', 'kakao_pay', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco', 'crypto'],
+            ['paypal', 'klarna', 'afterpay', 'affirm', 'amazon_pay', 'cashapp', 'kakao_pay', 'ideal', 'bancontact', 'p24', 'trustly', 'multibanco', 'crypto', 'card'],
             array_keys(Method::all()),
         );
     }

@@ -5,7 +5,7 @@
  */
 
 return [
-    'pluginVersion' => 'v0.1.2',
+    'pluginVersion' => 'v0.1.3',
     'pluginName' => 'Routable Payments',
     'pluginDescription' => 'Card and local payment methods through your Routable account: the payment page or card fields in the checkout, webhooks set up for you, refunds from the order page.',
     'pluginAuthor' => 'Routable',
