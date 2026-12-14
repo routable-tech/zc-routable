@@ -6,10 +6,15 @@ namespace Routable\ZenCart\Tests\Unit\Checkout;
 
 use Routable\ZenCart\Checkout\PageResult;
 use Routable\ZenCart\Checkout\PlaceOrder;
+use Routable\ZenCart\Checkout\ZenUrls;
+use Routable\ZenCart\Db\ZenDatabase;
+use Routable\ZenCart\Orders\OrderKey;
+use Routable\ZenCart\Orders\Orders;
 use Routable\ZenCart\Payments\Customers;
 use Routable\ZenCart\Payments\PaymentProcessor;
 use Routable\ZenCart\Payments\StatusSync;
 use Routable\ZenCart\Tests\Fakes\FakeApi;
+use Routable\ZenCart\Tests\Fakes\FakeQueryFactory;
 use Routable\ZenCart\Tests\Fakes\FakeUrls;
 use Routable\ZenCart\Tests\TestCase;
 
@@ -76,5 +81,33 @@ final class PlaceOrderTest extends TestCase
         $this->assertEquals(PageResult::notFound(), $this->place()->pay(999, '', ''));
         $this->assertEquals(PageResult::notFound(), $this->place()->pay($this->order(['payment_module_code' => 'cod'])->id(), '', ''));
         $this->assertSame([], $this->api->requests);
+    }
+
+    /**
+     * As Zen Cart places it, in one request over its database (which answers a repeated SELECT from memory): the order
+     * is read and given its key when created, then read again to pay. The payment page's ways back carry that key.
+     */
+    public function testThePaymentsLinksCarryTheKeyGivenEarlierInTheRequest(): void
+    {
+        $this->api->json('POST /payments', FakeApi::payment(['status' => 'requires_payment_method', 'checkout' => ['url' => self::CHECKOUT, 'return_url' => 'https://shop.example/r', 'expires_at' => '2026-12-08T10:05:00Z']]), 201);
+        $db = new ZenDatabase(new FakeQueryFactory($this->db->pdo));
+        $orders = new Orders($db);
+        $id = $this->created();
+
+        $placed = $orders->find($id) ?? $this->fail();
+        $key = OrderKey::issue($placed);
+        $placed->save();
+
+        $options = $this->settings();
+        $clients = $this->clients();
+        $logger = $this->logger();
+        $urls = new ZenUrls(FakeUrls::SITE, static fn (string $page, string $params): string => FakeUrls::SITE . 'index.php?main_page=' . $page . '&' . $params, 0);
+        $status = new StatusSync($clients, $this->locks(), $logger, $orders, $options, FakeUrls::SITE);
+        $processor = new PaymentProcessor($options, $clients, $this->locks(), $status, $urls, $logger, new Customers($options, $db, FakeUrls::SITE), 'en');
+
+        $this->assertEquals(PageResult::redirect(self::CHECKOUT), (new PlaceOrder($orders, $processor, $urls, $logger))->pay($id, '', ''));
+        $body = FakeApi::body($this->api->to('POST /payments')[0]);
+        $this->assertSame(FakeUrls::SITE . "index.php?main_page=routable_order&step=return&order={$id}&key={$key}", $body['return_url'] ?? null);
+        $this->assertSame(FakeUrls::SITE . "index.php?main_page=routable_order&step=pay&order={$id}&key={$key}", $body['cancel_url'] ?? null);
     }
 }

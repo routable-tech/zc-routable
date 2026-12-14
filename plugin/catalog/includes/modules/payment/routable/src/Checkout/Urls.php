@@ -31,6 +31,12 @@ interface Urls
     public function payUrl(Order $order): string;
 
     /**
+     * The order in the shopper's account (Zen Cart's `account_history_info`), only for its customer signed in in this
+     * browser; null for anyone else (a guest, a lost session), who has no account page to see it in.
+     */
+    public function orderUrl(Order $order): ?string;
+
+    /**
      * The status the confirming page checks, by the browser.
      */
     public function statusUrl(Order $order): string;

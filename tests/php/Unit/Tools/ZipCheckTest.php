@@ -85,6 +85,7 @@ final class ZipCheckTest extends TestCase
             'the SDK\'s non-PHP source' => [self::SDK . 'src/notes.txt'],
             'a catalog file that is not code' => [self::ROOT . 'catalog/includes/modules/payment/routable/notes.txt'],
             'an admin file that is not PHP' => [self::ROOT . 'admin/notes.md'],
+            'an admin stylesheet' => [self::ROOT . 'admin/routable.css'],
             'composer.json' => [self::ROOT . 'composer.json'],
             'a zip in the zip' => [self::ROOT . 'Routable-v0.1.0.zip'],
         ];
@@ -96,6 +97,13 @@ final class ZipCheckTest extends TestCase
         $files = self::zip() + [$entry => ''];
 
         $this->assertSame([$entry . " shouldn't be in the zip"], self::problems($files));
+    }
+
+    public function testTheOrderPagesScriptsAndStylesAreRequired(): void
+    {
+        foreach (['assets/js/checkout.js', 'assets/js/confirm.js', 'assets/js/pay.js', 'assets/css/order.css'] as $asset) {
+            $this->assertContains('catalog/includes/modules/payment/routable/' . $asset, ZipCheck::REQUIRED, $asset);
+        }
     }
 
     /**

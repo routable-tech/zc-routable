@@ -11,7 +11,7 @@ class queryFactory
     /**
      * @return iterable<int, array<string, mixed>>
      */
-    public function Execute(string $sql): iterable
+    public function Execute(string $sqlQuery, int|string|bool|null $limit = null, bool $enableCaching = false, int $cacheSeconds = 0, bool $removeFromQueryCache = false): iterable
     {
         return [];
     }

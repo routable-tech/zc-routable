@@ -2,7 +2,6 @@
     "name": "routable/zc-routable",
     "description": "Routable payments for Zen Cart. Composer installs the PHP SDK, and Strauss copies it into the plugin's vendor-prefixed/ under the Routable\\ZenCart\\Vendor\\ namespace, which is the only copy the plugin ships and loads.",
     "type": "project",
-    "homepage": "https://docs.routable.tech",
     "license": "GPL-2.0-or-later",
     "require": {
         "php": ">=8.2",

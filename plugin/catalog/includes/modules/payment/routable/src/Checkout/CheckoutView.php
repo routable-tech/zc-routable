@@ -203,9 +203,29 @@ final class CheckoutView
         return self::script('window.routableConfirm = ' . self::json($config) . ';') . self::script($this->asset('confirm.js'));
     }
 
-    private function asset(string $name): string
+    /**
+     * The pay page's busy Pay now button: `window.routablePay` and its script, after the form it watches.
+     *
+     * @param string $form The form's selector.
+     */
+    public function payHtml(string $form): string
     {
-        $file = rtrim($this->assets, '/') . '/js/' . $name;
+        return self::script('window.routablePay = ' . self::json(['form' => $form]) . ';') . self::script($this->asset('pay.js'));
+    }
+
+    /**
+     * The order's page's own look ({@see OrderPageView}), in the theme's colours and fonts: '' when the file is missing.
+     */
+    public function styleHtml(): string
+    {
+        $css = $this->asset('order.css', 'css');
+
+        return '' === $css || str_contains($css, '</') ? '' : '<style>' . $css . '</style>';
+    }
+
+    private function asset(string $name, string $folder = 'js'): string
+    {
+        $file = rtrim($this->assets, '/') . '/' . $folder . '/' . $name;
         $source = is_file($file) ? file_get_contents($file) : false;
 
         return false === $source ? '' : $source;

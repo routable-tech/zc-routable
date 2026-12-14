@@ -17,6 +17,7 @@ use Routable\ZenCart\Payments\OrderMeta;
  * - The browser's check: Zen Cart's `ajax.php`, `act=RoutableStatus&method=check`.
  * - Zen Cart's `checkout_success` page only for the order's customer signed in in this browser; it needs a signed-in
  *   customer and shows their latest order, so anyone else (a lost session, another browser) gets the order's own.
+ *   The same goes for the order in their account (`account_history_info`), which only its customer can open.
  * - The webhook: {@see self::WEBHOOK_FILE} in the store's folder, copied there when the module is installed.
  *
  * The store's address is the same from the store and the admin ({@see self::base()}): payments carry it, and a
@@ -85,6 +86,15 @@ final class ZenUrls implements Urls
         }
 
         return $this->page($order, 'done');
+    }
+
+    public function orderUrl(Order $order): ?string
+    {
+        if ($this->sessionCustomer <= 0 || $this->sessionCustomer !== $order->customerId()) {
+            return null;
+        }
+
+        return $this->link('account_history_info', http_build_query(['order_id' => $order->id()]));
     }
 
     public function returnUrl(Order $order): string

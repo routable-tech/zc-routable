@@ -32,6 +32,10 @@ final class ZipCheck
         'catalog/includes/languages/english/modules/payment/lang.routable.php',
         'catalog/includes/modules/payment/routable.php',
         'catalog/includes/modules/payment/routable/bootstrap.php',
+        'catalog/includes/modules/payment/routable/assets/js/checkout.js',
+        'catalog/includes/modules/payment/routable/assets/js/confirm.js',
+        'catalog/includes/modules/payment/routable/assets/js/pay.js',
+        'catalog/includes/modules/payment/routable/assets/css/order.css',
         'catalog/includes/modules/payment/routable/routable_webhook.php',
         'catalog/includes/modules/payment/routable/vendor-prefixed/routable/routable-php/LICENSE',
         'catalog/includes/modules/payment/routable/vendor-prefixed/routable/routable-php/src/RoutableClient.php',
@@ -147,7 +151,7 @@ final class ZipCheck
 
     /**
      * The only files a zip may have: the plugin's docs and manifest; the installer's and admin's PHP; the catalog's PHP,
-     * scripts and logos; and from the prefixed SDK only its source, licence, readme, changelog and composer.json.
+     * scripts, styles and logos; and from the prefixed SDK only its source, licence, readme, changelog and composer.json.
      */
     private static function allowed(string $root): string
     {
@@ -155,7 +159,7 @@ final class ZipCheck
 
         return '#^' . preg_quote($root, '#') . '(?:manifest\.php|README\.md|CHANGELOG\.md|LICENSE'
             . '|(?:Installer|admin)/' . self::PATH . '\.php'
-            . '|catalog/includes/(?!modules/payment/routable/vendor-prefixed/)' . self::PATH . '\.(?:php|js|svg)'
+            . '|catalog/includes/(?!modules/payment/routable/vendor-prefixed/)' . self::PATH . '\.(?:php|js|css|svg)'
             . '|' . preg_quote($sdk, '#') . 'routable/routable-php/(?:LICENSE|README\.md|CHANGELOG\.md|composer\.json|src/' . self::PATH . '\.php)'
             . ')$#';
     }

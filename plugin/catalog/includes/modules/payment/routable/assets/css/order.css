@@ -1,0 +1,135 @@
+/*
+ * The order's page (confirming, paying again, thank you, a voucher to pay), in the template's colours (currentColor)
+ * and fonts, as the WooCommerce plugin's. Under prefers-reduced-motion the spinners show without spinning.
+ * Inlined in a style tag by CheckoutView::styleHtml(): never a closing tag in here.
+ */
+
+.routable-confirm,
+.routable-done {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1em;
+    margin: 3em auto;
+    max-width: 32em;
+    text-align: center;
+}
+
+.routable-confirm__spinner {
+    display: block;
+    box-sizing: border-box;
+    width: 2.5em;
+    height: 2.5em;
+    border: 0.25em solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    opacity: 0.75;
+    animation: routable-spin 0.9s linear infinite;
+}
+
+.routable-confirm.is-waiting .routable-confirm__spinner {
+    animation-duration: 2.4s;
+}
+
+.routable-confirm__message,
+.routable-confirm__link,
+.routable-done__message,
+.routable-done p {
+    margin: 0;
+}
+
+.routable-confirm__link[hidden] {
+    display: none;
+}
+
+.routable-pay {
+    max-width: 32em;
+    margin: 1.5em 0;
+}
+
+.routable-pay__total {
+    margin: 0 0 1em;
+    font-size: 1.15em;
+    font-weight: bold;
+}
+
+.routable-pay .routable-method {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    margin: 0 0 0.6em;
+}
+
+.routable-pay .routable-card-fields {
+    margin: 0 0 1em;
+}
+
+.routable-pay__button {
+    margin-top: 0.5em;
+}
+
+.routable-pay__button[aria-busy="true"] {
+    cursor: progress;
+    opacity: 0.7;
+}
+
+.routable-pay__button[aria-busy="true"]::after {
+    content: "";
+    display: inline-block;
+    box-sizing: border-box;
+    width: 1em;
+    height: 1em;
+    margin-left: 0.5em;
+    vertical-align: -0.15em;
+    border: 0.15em solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: routable-spin 0.9s linear infinite;
+}
+
+.routable-voucher {
+    max-width: 32em;
+    margin: 1.5em auto 0;
+    padding: 1em 1.25em;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 0.5em;
+}
+
+.routable-voucher h2 {
+    margin: 0 0 0.5em;
+}
+
+.routable-voucher__details {
+    width: 100%;
+    margin: 1em 0;
+    border-collapse: collapse;
+}
+
+.routable-voucher__details th,
+.routable-voucher__details td {
+    padding: 0.4em 0;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.2);
+    text-align: left;
+}
+
+.routable-voucher__details td {
+    font-weight: bold;
+    text-align: right;
+    word-break: break-all;
+}
+
+@keyframes routable-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .routable-confirm__spinner,
+    .routable-confirm.is-waiting .routable-confirm__spinner,
+    .routable-pay__button[aria-busy="true"]::after {
+        animation: none;
+        border-right-color: currentColor;
+        opacity: 0.4;
+    }
+}

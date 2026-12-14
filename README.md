@@ -15,7 +15,7 @@ message, page and logo is neutral.
 
 ## Install
 
-1. Unzip `Routable-v0.1.5.zip` into the store's `zc_plugins/` folder (it makes `zc_plugins/Routable/v0.1.5/`).
+1. Unzip `Routable-v0.1.6.zip` into the store's `zc_plugins/` folder (it makes `zc_plugins/Routable/v0.1.6/`).
 2. Admin → Modules → Plugin Manager → Routable Payments → Install.
 3. Admin → Modules → Payment → Routable → Install. This adds the order statuses "Awaiting payment", "Payment failed"
    and "Refunded" (or uses ones you have with those names) and copies `routable_webhook.php` into the store's folder.
@@ -36,6 +36,8 @@ message, page and logo is neutral.
    (Multibanco) shows the details to pay with there instead; the order stays "Awaiting payment" until it's paid,
    and fails if it isn't by the voucher's date. A crypto payment that came short waits the same way, with a note the
    customer never sees of how much arrived and how much is left; they can pay the rest on the payment page.
+   The order's pages carry their own styles (`assets/css/order.css`, in your template's colours and fonts); a
+   template override of `tpl_routable_order_default.php` can restyle around them.
 4. The webhook settles the order even if the shopper never comes back: paid → your paid status ("Processing" by
    default), failed → "Payment failed".
 
@@ -87,8 +89,8 @@ composer install          # also copies the PHP SDK into vendor-prefixed/ under 
 composer check            # PSR-12, PHPStan level 8, PHPUnit
 node --test tests/js/*.test.js
 tools/build-zip.sh        # dist/Routable-<version>.zip
-php tools/zip-check.php dist/Routable-v0.1.5.zip  # only the runtime files, all there, the SDK prefixed
-tools/zc-check.sh dist/Routable-v0.1.5.zip latest # lint it inside a real Zen Cart release (or a tag, like v2.2.1)
+php tools/zip-check.php dist/Routable-v0.1.6.zip  # only the runtime files, all there, the SDK prefixed
+tools/zc-check.sh dist/Routable-v0.1.6.zip latest # lint it inside a real Zen Cart release (or a tag, like v2.2.1)
 ```
 
 CI (`.github/workflows/ci.yml`) runs all of that on every push to master and every pull request: the PHP tests on PHP

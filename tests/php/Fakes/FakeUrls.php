@@ -34,6 +34,14 @@ final class FakeUrls implements Urls
         return self::SITE . 'ajax.php?act=RoutableStatus&method=check&order=' . $order->id();
     }
 
+    /** The order's customer the fake treats as signed in; 0 for none. */
+    public int $signedIn = 0;
+
+    public function orderUrl(Order $order): ?string
+    {
+        return $this->signedIn > 0 && $this->signedIn === $order->customerId() ? self::SITE . 'index.php?main_page=account_history_info&order_id=' . $order->id() : null;
+    }
+
     public function site(): string
     {
         return self::SITE;

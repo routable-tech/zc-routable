@@ -5,7 +5,7 @@
  * a token, puts it in [data-routable-card-token] and submits again (unless another method than card is picked on the
  * form). Invalid fields stop it (the fields show why); any
  * other error shows in [data-routable-card-error]. Either way the form's buttons work again (Zen Cart's submitonce()
- * turned them off). A token works once: a form with one already goes through. Never logs or keeps card data or the
+ * turned them off, the pay page's pay.js showed them busy). A token works once: a form with one already goes through. Never logs or keeps card data or the
  * token beyond the hidden field.
  */
 (function () {
@@ -88,6 +88,9 @@
             var buttons = form.querySelectorAll('button, input[type="submit"], input[type="image"]');
             for (var i = 0; i < buttons.length; i++) {
                 buttons[i].disabled = false;
+                if (typeof buttons[i].removeAttribute === 'function') {
+                    buttons[i].removeAttribute('aria-busy');
+                }
             }
         };
 

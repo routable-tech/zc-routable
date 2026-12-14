@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.1.6 — 2026-12-12
+
+- A customer who left PayPal, Klarna, their bank's check or another method's page, came back to the store and picked a
+  different way to pay now gets a new payment for it. Before, they were sent back to the first one. The first payment is
+  cancelled where it still can be, and a note on the order says which. If the customer still pays both, the order stays
+  paid by one and a note names the other for you to refund in your Routable dashboard: nothing is refunded by itself.
+- Picking the same way to pay again still goes back to the open payment. A payment already being decided, approved or
+  part paid in crypto is still never paid next to.
+- A customer coming back from the payment page or their bank's check (3-D Secure) now sees their order. Before, they
+  saw "Page Not Found" though the payment went through, and the payment page's link to pay again did the same: the
+  links were sent without the order's key.
+- The order's pages are styled in your template's colours and fonts: a spinner while a payment is confirmed, the
+  order's total, methods and Pay now when paying again, the thank-you page and a voucher's details.
+- The confirming page asks the customer to keep it open; one waiting on a voucher says it updates once the payment
+  arrives. If it takes long, a signed-in customer is offered their order in their account, anyone else Continue
+  shopping.
+- Pay now shows it's busy once pressed and can't be pressed twice; it works again if the card needs fixing or the
+  customer comes back to the page.
+
 ## v0.1.5 — 2026-12-10
 
 - Hebrew is a checkout language: the payment page and card fields, right to left.

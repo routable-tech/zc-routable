@@ -72,4 +72,38 @@ final class ZenDatabaseTest extends TestCase
         $this->assertFalse($this->db->insertIgnore('locks', ['lock_name' => 'a', 'expires_at' => 2]));
         $this->assertStringStartsWith('INSERT IGNORE INTO zen_locks (lock_name, expires_at)', $this->zc->queries[0]);
     }
+
+    public function testTheFakeAnswersARepeatedSelectFromMemoryAsZenCartDoes(): void
+    {
+        $this->zc->Execute('SELECT name FROM zen_things');
+        $this->zc->Execute("INSERT INTO zen_things (name) VALUES ('a')");
+
+        $this->assertSame([], iterator_to_array($this->zc->Execute('SELECT name FROM zen_things')), 'remembered');
+        $this->assertSame([['name' => 'a']], iterator_to_array($this->zc->Execute('SELECT name FROM zen_things', null, false, 0, true)), 'asked fresh');
+    }
+
+    /**
+     * @return iterable<string, array{string, list<array{name: string}>}>
+     */
+    public static function writes(): iterable
+    {
+        yield 'a row added' => ["INSERT INTO zen_things (name) VALUES ('b')", [['name' => 'a'], ['name' => 'b']]];
+        yield 'a row changed' => ["UPDATE zen_things SET name = 'c'", [['name' => 'c']]];
+        yield 'a row removed' => ['DELETE FROM zen_things', []];
+    }
+
+    /**
+     * @param list<array{name: string}> $want
+     */
+    #[DataProvider('writes')]
+    public function testAReadAfterAWriteInTheSameRequestSeesIt(string $write, array $want): void
+    {
+        $this->db->execute("INSERT INTO zen_things (name) VALUES ('a')");
+        $read = fn (): array => $this->db->select('SELECT name FROM zen_things WHERE id > ? ORDER BY id', [0]);
+        $this->assertSame([['name' => 'a']], $read());
+
+        $this->db->execute($write);
+
+        $this->assertSame($want, $read());
+    }
 }

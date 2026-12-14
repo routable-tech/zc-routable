@@ -26,7 +26,9 @@ final class ZenDatabase implements Database
     public function select(string $sql, array $params = []): array
     {
         $rows = [];
-        foreach ($this->db->Execute($this->bind($sql, $params)) as $row) {
+        // Always fresh: Zen Cart answers a SELECT run again in the same request from memory, so a read after the
+        // plugin's own write (the order's key given when it's placed, read again to pay) would see the old rows.
+        foreach ($this->db->Execute($this->bind($sql, $params), false, false, 0, true) as $row) {
             if (is_array($row)) {
                 $rows[] = array_map(static fn ($value): ?string => null === $value ? null : (string) $value, $row);
             }

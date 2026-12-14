@@ -76,6 +76,27 @@ final class ZenUrlsTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{int, int, bool}>
+     */
+    public static function orderPages(): iterable
+    {
+        yield 'the shopper signed in as the order\'s customer' => [7, 7, true];
+        yield 'no one signed in (a guest, a lost session)' => [0, 7, false];
+        yield 'someone else signed in' => [8, 7, false];
+        yield 'an order without a customer' => [0, 0, false];
+    }
+
+    #[DataProvider('orderPages')]
+    public function testTheOrderIsShownInTheAccountOnlyToItsSignedInCustomer(int $session, int $customer, bool $shown): void
+    {
+        $order = $this->keyedOrder($customer);
+
+        $url = (new ZenUrls(self::BASE, self::link(), $session))->orderUrl($order);
+
+        $this->assertSame($shown ? self::BASE . 'index.php?main_page=account_history_info&order_id=' . $order->id() : null, $url);
+    }
+
+    /**
      * @return iterable<string, array{array<string, string>, bool, string}>
      */
     public static function bases(): iterable

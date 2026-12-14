@@ -64,7 +64,7 @@ final class OrderPageViewTest extends TestCase
         $this->assertStringContainsString('<th scope="row">Amount</th><td>49.99 EUR</td>', $html);
         $this->assertStringContainsString('<th scope="row">Pay by</th><td>2026-12-16 10:00 UTC</td>', $html);
         $this->assertStringContainsString('<a href="' . VoucherTest::GO_LINK . '" class="button" target="_blank" rel="noopener noreferrer">View voucher</a>', $html);
-        $this->assertLessThan(strpos($html, 'data-routable-confirm'), strpos($html, 'routable-voucher'), 'the details before the checks');
+        $this->assertLessThan(strpos($html, 'data-routable-confirm'), strpos($html, 'class="routable-voucher"'), 'the details before the checks');
         $this->assertStringContainsString('data-routable-confirm', $html, 'it still follows the payment');
     }
 
@@ -96,19 +96,19 @@ final class OrderPageViewTest extends TestCase
     {
         $html = $this->view([], $now)->confirming($this->waiting([], $meta), self::HOME);
 
-        $this->assertStringNotContainsString('routable-voucher', $html);
+        $this->assertStringNotContainsString('class="routable-voucher"', $html);
         $this->assertStringContainsString('data-routable-confirm', $html);
     }
 
     public function testNoVoucherNoDetails(): void
     {
-        $this->assertStringNotContainsString('routable-voucher', $this->view()->confirming($this->keyed(), self::HOME));
+        $this->assertStringNotContainsString('class="routable-voucher"', $this->view()->confirming($this->keyed(), self::HOME));
     }
 
     public function testTheVoucherSaysNothingOfTheGateway(): void
     {
         $html = $this->view()->confirming($this->waiting(['url' => 'https://go.shop-pay.example/go/' . str_repeat('x', 32)]), self::HOME);
-        $text = strip_tags((string) preg_replace('/<script\b.*?<\/script>/is', '', $html));
+        $text = strip_tags((string) preg_replace('/<(script|style)\b.*?<\/\1>/is', '', $html));
 
         $this->assertStringNotContainsStringIgnoringCase('routable', $text);
         $this->assertStringNotContainsStringIgnoringCase('stripe', $html);
@@ -130,8 +130,8 @@ final class OrderPageViewTest extends TestCase
         $html = $this->view()->confirming($order, self::HOME);
 
         $this->assertStringContainsString('data-routable-confirm', $html);
-        $this->assertStringContainsString('Confirming your payment', $html);
-        $this->assertMatchesRegularExpression('/<a [^>]*href="https:\/\/shop.example\/"[^>]*data-routable-confirm-link[^>]*hidden/', $html);
+        $this->assertStringContainsString('<p class="routable-confirm__message" data-routable-confirm-message role="status" aria-live="polite">This takes a few seconds. Please keep this page open.</p>', $html);
+        $this->assertMatchesRegularExpression('/<p class="routable-confirm__link" data-routable-confirm-link hidden><a href="https:\/\/shop.example\/" class="button">Continue shopping<\/a><\/p>/', $html);
         $this->assertSame(1, preg_match('/window\.routableConfirm = (\{.*?\});<\/script>/s', $html, $m));
         $config = json_decode($m[1], true);
         $this->assertSame($this->urls->statusUrl($order), $config['statusUrl']);
@@ -139,6 +139,99 @@ final class OrderPageViewTest extends TestCase
         $this->assertSame(OrderPage::TIMEOUT, $config['timeout']);
         $this->assertSame(['confirming', 'error', 'stillConfirming'], array_keys($config['i18n']));
         $this->assertStringContainsString('startConfirm', $html, 'the script is in the page');
+    }
+
+    public function testConfirmingShowsASpinnerBeforeItsMessage(): void
+    {
+        $html = $this->view()->confirming($this->keyed(), self::HOME);
+
+        $spinner = strpos($html, '<span class="routable-confirm__spinner" aria-hidden="true"></span>');
+        $this->assertNotFalse($spinner);
+        $this->assertLessThan(strpos($html, 'data-routable-confirm-message'), $spinner);
+        $this->assertGreaterThan(strpos($html, 'data-routable-confirm>'), $spinner, 'inside the confirming block');
+    }
+
+    public function testTheOrdersCustomerSignedInIsOfferedTheirOrderOnceItTakesLong(): void
+    {
+        $order = $this->keyed();
+        $this->urls->signedIn = $order->customerId();
+        $this->assertGreaterThan(0, $this->urls->signedIn);
+
+        $html = $this->view()->confirming($order, self::HOME);
+
+        $this->assertStringContainsString(
+            '<p class="routable-confirm__link" data-routable-confirm-link hidden><a href="' . htmlspecialchars((string) $this->urls->orderUrl($order), ENT_QUOTES, 'UTF-8') . '" class="button">View your order</a></p>',
+            $html
+        );
+        $this->assertStringNotContainsString('Continue shopping', $html);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function styledSteps(): iterable
+    {
+        yield 'confirming' => ['confirming'];
+        yield 'pay' => ['pay'];
+        yield 'done' => ['done'];
+    }
+
+    #[DataProvider('styledSteps')]
+    public function testEveryStepCarriesThePagesStylesOnce(string $step): void
+    {
+        $view = $this->view();
+        $order = $this->keyed();
+
+        $html = match ($step) {
+            'confirming' => $view->confirming($order, self::HOME),
+            'pay' => $view->pay($order, self::FORM, ''),
+            default => $view->done($order, self::HOME),
+        };
+
+        $this->assertSame(1, substr_count($html, '<style>'), 'the styles, once');
+        $this->assertStringStartsWith('<style>', $html, 'before the content, so nothing shows unstyled');
+        $style = (string) strstr(substr($html, 7), '</style>', true);
+        foreach (['.routable-confirm__spinner', '@keyframes', 'prefers-reduced-motion', '.routable-pay', '.routable-done', '.routable-voucher', '.routable-pay__button[aria-busy="true"] {', '.routable-pay__button[aria-busy="true"]::after {'] as $rule) {
+            $this->assertStringContainsString($rule, $style);
+        }
+        $this->assertStringNotContainsString('</', $style, 'nothing ends the style early');
+    }
+
+    public function testThePayButtonShowsItIsBusyOnceSubmitted(): void
+    {
+        $html = $this->view()->pay($this->keyed(), self::FORM, '');
+
+        $this->assertStringContainsString('<button type="submit" class="button routable-pay__button" data-routable-pay-button>Pay now</button>', $html);
+        $this->assertStringContainsString('<p class="routable-pay__total">Total: 19.99 EUR</p>', $html);
+        $this->assertSame(1, preg_match('/window\.routablePay = (\{.*?\});<\/script>/s', $html, $m));
+        $this->assertSame(['form' => '#' . OrderPageView::FORM_ID], json_decode($m[1], true));
+        $this->assertStringContainsString('startPay', $html, 'the script is in the page');
+        $this->assertLessThan(strrpos($html, 'startPay'), strpos($html, '</form>'), 'after the form it watches');
+    }
+
+    public function testThankYouIsStyled(): void
+    {
+        $order = $this->keyed();
+
+        $html = $this->view()->done($order, self::HOME);
+
+        $this->assertStringContainsString('<div class="routable-done"><p class="routable-done__message">Order ' . $order->number() . ' is paid.</p>', $html);
+        $this->assertStringContainsString('<a href="' . self::HOME . '" class="button">Continue shopping</a>', $html);
+    }
+
+    public function testWaitingOnAVoucherNeverAsksToKeepThePageOpen(): void
+    {
+        $html = $this->view()->confirming($this->waiting(), self::HOME);
+
+        $this->assertStringContainsString('data-routable-confirm-message role="status" aria-live="polite">Waiting for your payment. This page updates once it arrives.</p>', $html);
+        $this->assertStringNotContainsString('keep this page open', $html, 'neither on the page nor for the checks');
+    }
+
+    public function testTheVoucherIsStyled(): void
+    {
+        $html = $this->view()->confirming($this->waiting(), self::HOME);
+
+        $this->assertStringContainsString('<table class="routable-voucher__details">', $html);
     }
 
     public function testPayingAgainOnThePaymentPageIsOneButton(): void
@@ -150,7 +243,7 @@ final class OrderPageViewTest extends TestCase
         $this->assertStringContainsString('<button type="submit"', $html);
         $this->assertStringNotContainsString('data-routable-card-fields', $html);
         $this->assertStringNotContainsString('name="routable_method"', $html);
-        $this->assertStringEndsWith('</form></div>', $html);
+        $this->assertStringContainsString('</form></div>', $html);
     }
 
     public function testPayingAgainInlineHasTheCardFieldsInTheForm(): void
@@ -225,7 +318,7 @@ final class OrderPageViewTest extends TestCase
             default => $view->done($order, self::HOME),
         };
         preg_match_all('/window\.\w+ = (\{.*?\});<\/script>/s', $html, $configs);
-        $text = strip_tags((string) preg_replace('/<script\b.*?<\/script>/is', '', $html));
+        $text = strip_tags((string) preg_replace('/<(script|style)\b.*?<\/\1>/is', '', $html));
         preg_match_all('/\b(?:alt|title|placeholder|aria-label|value)="([^"]*)"/i', $html, $attributes);
 
         $this->assertStringNotContainsStringIgnoringCase('routable', $text);

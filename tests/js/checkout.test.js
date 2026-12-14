@@ -10,7 +10,15 @@ const TOKEN = 'otok_' + 'a'.repeat(24);
 function page() {
     const listeners = {};
     const input = { value: '' };
-    const button = { disabled: true };
+    const button = {
+        disabled: true,
+        busy: true,
+        removeAttribute(name) {
+            if (name === 'aria-busy') {
+                this.busy = false;
+            }
+        },
+    };
     const form = {
         submitted: 0,
         picked: null,
@@ -114,6 +122,7 @@ for (const [name, answer, shown] of failures) {
         assert.equal(p.form.submitted, 0);
         assert.equal(p.input.value, '');
         assert.equal(p.button.disabled, false);
+        assert.equal(p.button.busy, false, 'no longer shown as busy');
         assert.equal(p.error.textContent, shown);
         assert.equal(p.error.hidden, shown === '');
     });
